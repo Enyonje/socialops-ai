@@ -4,6 +4,30 @@ import { prisma } from "./db.js";
 import { processDuePublications } from "./publishing/worker.js";
 
 const app = await buildApp();
+
+const allowedOrigins = (
+  process.env.CORS_ORIGINS ||
+  "https://socialops.nexusthecore.com,https://nexusthecore.com,http://localhost:5173"
+)
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.addHook("onRequest", async (req, rep) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    rep.header("Access-Control-Allow-Origin", origin);
+    rep.header("Vary", "Origin");
+    rep.header("Access-Control-Allow-Credentials", "true");
+    rep.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    rep.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
+
+  if (req.method === "OPTIONS") {
+    return rep.code(204).send();
+  }
+});
+
 const worker = setInterval(async () => {
   try {
     await processDuePublications({ logger: app.log });
