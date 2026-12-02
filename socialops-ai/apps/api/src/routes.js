@@ -499,13 +499,12 @@ export async function routes(app) {
         return rep.code(201).send(approval);
     });
 
-    app.get("/api/v1/workspaces/:wid/approvals", (req) =>
-        prisma.approval.findMany({
+    app.get("/api/v1/workspaces/:wid/approvals", async (req, rep) => {
+        return prisma.approval.findMany({
             where: { workspaceId: req.params.wid, status: "PENDING" },
-            include: { content: true },
             orderBy: { createdAt: "desc" },
-        })
-    );
+        });
+    });
 
     app.post("/api/v1/approvals/:id/decision", async (req) => {
         const x = z.object({
@@ -660,7 +659,7 @@ export async function routes(app) {
             }
             const generatedPosts = Array.isArray(plan.posts) ? plan.posts :
                 Array.isArray(plan.content) ? plan.content :
-                Array.isArray(plan.contentCalendar) ? plan.contentCalendar : [];
+                    Array.isArray(plan.contentCalendar) ? plan.contentCalendar : [];
             if (!generatedPosts.length) throw new Error("The AI provider returned a strategy but no post content. Please retry or configure another AI provider.");
             const created = [];
             const normalizedPosts = generatedPosts.slice(0, x.posts).map((post, index) =>
