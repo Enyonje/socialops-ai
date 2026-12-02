@@ -1,6 +1,6 @@
 import "dotenv/config";
 
-const allowedOrigins = (process.env.WEB_ORIGIN || "http://localhost:5173")
+const allowedOrigins = (process.env.WEB_ORIGIN || "https://socialops.nexusthecore.com,http://localhost:5173")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
