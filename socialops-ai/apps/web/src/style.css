@@ -2173,3 +2173,17 @@ button.platform-card:hover,
         transition-duration: .01ms !important;
     }
 }
+
+.billing-start { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0; }
+.billing-start label { font-weight:700; color:#364156; }
+.billing-start input { min-width:240px; flex:1; border:1px solid #dce1ec; border-radius:8px; padding:10px 12px; }
+.billing-error { flex-basis:100%; margin:0; color:#9e3838; font-size:13px; }
+
+
+/* Content review and publishing actions */
+.content-row { align-items: flex-start; flex-wrap: wrap; }
+.content-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.content-preview-panel { margin-top: 16px; }
+.content-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; color: #344054; padding: 16px 0; border-top: 1px solid #eef0f5; }
+.approval-content-preview { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 680px; max-height: 120px; overflow: auto; line-height: 1.5; margin: 6px 0; }
+@media (max-width: 760px) { .content-row-actions { width: 100%; justify-content: flex-start; margin-left: 48px; } .content-row { gap: 8px; } }

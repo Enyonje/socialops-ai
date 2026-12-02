@@ -84,6 +84,7 @@ model SocialAccount {
   workspaceId    String
   platform       SocialPlatform
   accountName    String
+  profileUrl     String?
   externalId     String?
   encryptedToken String?
   isDevelopment  Boolean        @default(true)
@@ -108,6 +109,7 @@ model ContentItem {
   updatedAt    DateTime        @updatedAt
   workspace    Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   publications Publication[]
+  approvals    Approval[]
 
   @@schema("socialops")
 }
@@ -140,6 +142,7 @@ model Approval {
   createdAt   DateTime       @default(now())
   decidedAt   DateTime?
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  content     ContentItem    @relation(fields: [contentId], references: [id], onDelete: Cascade)
 
   @@schema("socialops")
 }
@@ -224,5 +227,23 @@ model CompetitorProfile {
   workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, platform, handle])
+  @@schema("socialops")
+}
+
+
+model BillingSubscription {
+  id                   String   @id @default(cuid())
+  email                String
+  organizationId       String?
+  plan                 String
+  status               String
+  stripeCustomerId     String   @unique
+  stripeSubscriptionId String   @unique
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([email])
   @@schema("socialops")
 }

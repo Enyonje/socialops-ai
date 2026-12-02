@@ -3,6 +3,7 @@ import { prisma } from "./db.js";
 import { providers } from "./providers.js";
 import { listPublishingAdapters } from "./publishing/adapters.js";
 import { registerLinkedInRoutes } from "./integrations/linkedin.js";
+import { registerStripeRoutes } from "./integrations/stripe.js";
 
 const AGENT_PROVIDERS = {
     gemini: {
@@ -207,8 +208,105 @@ async function fireAutomations(workspaceId, trigger, context = {}) {
 
 const platforms = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "TIKTOK", "YOUTUBE", "X", "PINTEREST", "THREADS"];
 
+function extractJsonCandidate(value) {
+    const text = String(value || "").trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim();
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new Error("AI response did not contain a JSON object.");
+    return text.slice(start, end + 1);
+}
+
+function parseGrowthPlan(value) {
+    const candidate = extractJsonCandidate(value);
+    const attempts = [candidate, candidate.replace(/,\s*([}\]])/g, "$1")];
+    let lastError;
+    for (const attempt of attempts) {
+        try {
+            const parsed = JSON.parse(attempt);
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                throw new Error("AI response must be a JSON object.");
+            }
+            return parsed;
+        } catch (error) {
+            lastError = error;
+        }
+    }
+    throw new Error(`AI returned malformed JSON (${lastError?.message || "invalid JSON"}).`);
+}
+
+function normalizeGrowthPlatform(value, allowedPlatforms, fallbackIndex = 0) {
+    const raw = String(value || "").trim().toUpperCase();
+    const compact = raw.replace(/[^A-Z0-9]/g, "");
+    const aliases = {
+        IG: "INSTAGRAM", INSTA: "INSTAGRAM", INSTAGRAM: "INSTAGRAM",
+        FB: "FACEBOOK", META: "FACEBOOK", FACEBOOK: "FACEBOOK",
+        LI: "LINKEDIN", LINKEDIN: "LINKEDIN",
+        TT: "TIKTOK", TIKTOK: "TIKTOK",
+        YT: "YOUTUBE", YOUTUBE: "YOUTUBE",
+        TWITTER: "X", X: "X",
+        PIN: "PINTEREST", PINTEREST: "PINTEREST",
+        THREAD: "THREADS", THREADS: "THREADS",
+    };
+    const normalized = aliases[compact] || raw;
+    if (allowedPlatforms.includes(normalized)) return normalized;
+    // Models often return display labels or omit a platform. Keep the draft
+    // rather than discarding it; distribute it across the user's registered platforms.
+    return allowedPlatforms[fallbackIndex % allowedPlatforms.length];
+}
+
+function normalizeGrowthPost(post, allowedPlatforms, index) {
+    const item = post && typeof post === "object" ? post : { caption: String(post || "") };
+    const platform = normalizeGrowthPlatform(
+        item.platform || item.network || item.channel || item.socialPlatform,
+        allowedPlatforms,
+        index,
+    );
+    const caption = item.caption ?? item.body ?? item.content ?? item.text ?? item.copy ?? item.description ?? "";
+    const hashtags = Array.isArray(item.hashtags)
+        ? item.hashtags
+        : typeof item.hashtags === "string" ? item.hashtags.split(/\s+/).filter(Boolean) : [];
+    const callToAction = item.callToAction ?? item.cta ?? "";
+    const visualDirection = item.visualDirection ?? item.visual ?? item.creativeDirection ?? "";
+    return {
+        platform,
+        title: String(item.title || item.hook || `Growth post ${index + 1} for ${platform}`).slice(0, 240),
+        caption: String(caption),
+        hashtags,
+        callToAction: String(callToAction),
+        visualDirection: String(visualDirection),
+    };
+}
+
+async function repairGrowthPlanJson(raw, providerOrder) {
+    const repairPrompt = [
+        "Repair the following model output into one valid JSON object.",
+        "Return ONLY strict RFC 8259 JSON: double-quoted property names and strings, no comments, no markdown fences, no trailing commas.",
+        "Preserve the original meaning and content. Do not add explanatory text.",
+        "Required shape: {\"strategy\":\"...\",\"brandPositioning\":\"...\",\"visualIdentity\":\"...\",\"weeklyActions\":[\"...\"],\"posts\":[{\"platform\":\"INSTAGRAM\",\"title\":\"...\",\"caption\":\"...\",\"hashtags\":[\"#...\"],\"visualDirection\":\"...\",\"callToAction\":\"...\"}]}",
+        "Malformed output to repair:",
+        String(raw).slice(0, 24000),
+    ].join("\n\n");
+    for (const candidate of providerOrder) {
+        try {
+            const repaired = await callProvider(
+                candidate,
+                "You are a strict JSON repair utility. Output valid JSON only.",
+                repairPrompt,
+            );
+            if (repaired) return parseGrowthPlan(repaired);
+        } catch {
+            // Try the next configured provider; the original response remains untouched.
+        }
+    }
+    throw new Error("The AI provider returned malformed JSON and automatic repair failed. Please retry the growth launch.");
+}
+
 export async function routes(app) {
     await registerLinkedInRoutes(app);
+    await registerStripeRoutes(app);
 
     app.get("/api/v1/health", async () => ({ ok: true, service: "socialops-api" }));
     app.get("/api/v1/ready", async () => {
@@ -280,9 +378,25 @@ export async function routes(app) {
     app.get("/api/v1/workspaces/:wid/accounts", (req) =>
         prisma.socialAccount.findMany({
             where: { workspaceId: req.params.wid },
-            select: { id: true, platform: true, accountName: true, isDevelopment: true, isActive: true, createdAt: true },
+            select: { id: true, platform: true, accountName: true, profileUrl: true, isDevelopment: true, isActive: true, createdAt: true },
         })
     );
+
+    // Register a public profile handle without pretending OAuth publishing is connected.
+    app.post("/api/v1/workspaces/:wid/accounts/register-handle", async (req, rep) => {
+        const x = z.object({
+            platform: z.enum(platforms),
+            accountName: z.string().min(1).max(160),
+            profileUrl: z.string().url().optional().or(z.literal("")),
+        }).parse(req.body);
+        const handle = x.accountName.trim().replace(/^@/, "");
+        const account = await prisma.socialAccount.upsert({
+            where: { workspaceId_platform_accountName: { workspaceId: req.params.wid, platform: x.platform, accountName: handle } },
+            create: { workspaceId: req.params.wid, platform: x.platform, accountName: handle, profileUrl: x.profileUrl || null, isDevelopment: true, isActive: true },
+            update: { profileUrl: x.profileUrl || undefined, isActive: true },
+        });
+        return rep.code(201).send({ ...account, connectionState: "PROFILE_ADDED", publishingReady: false });
+    });
 
     app.post("/api/v1/workspaces/:wid/accounts/dev-connect", async (req, rep) => {
         if (process.env.NODE_ENV === "production") return rep.code(404).send({ error: "Not found" });
@@ -344,6 +458,21 @@ export async function routes(app) {
         return rep.code(201).send(refreshed || created);
     });
 
+    app.patch("/api/v1/content/:id", async (req, rep) => {
+        const x = z.object({
+            title: z.string().min(1).max(240),
+            body: z.string().max(10000).default(""),
+            platform: z.enum(platforms).nullable().optional(),
+        }).parse(req.body);
+        const current = await prisma.contentItem.findUnique({ where: { id: req.params.id } });
+        if (!current) return rep.code(404).send({ error: "Content item not found" });
+        if (current.status !== "DRAFT") return rep.code(409).send({ error: "Only draft content can be edited. Return rejected content to draft first." });
+        return prisma.contentItem.update({
+            where: { id: current.id },
+            data: { title: x.title.trim(), body: x.body, ...(x.platform !== undefined ? { platform: x.platform } : {}) },
+        });
+    });
+
     app.post("/api/v1/content/:id/request-approval", async (req, rep) => {
         const c = await prisma.contentItem.findUniqueOrThrow({ where: { id: req.params.id } });
         await prisma.contentItem.update({ where: { id: c.id }, data: { status: "IN_REVIEW" } });
@@ -359,7 +488,11 @@ export async function routes(app) {
     });
 
     app.get("/api/v1/workspaces/:wid/approvals", (req) =>
-        prisma.approval.findMany({ where: { workspaceId: req.params.wid, status: "PENDING" } })
+        prisma.approval.findMany({
+            where: { workspaceId: req.params.wid, status: "PENDING" },
+            include: { content: true },
+            orderBy: { createdAt: "desc" },
+        })
     );
 
     app.post("/api/v1/approvals/:id/decision", async (req) => {
@@ -478,6 +611,71 @@ export async function routes(app) {
             where: { id: p.id },
             data: { status: "QUEUED", attempts: 0, lastError: null, scheduledAt: new Date() },
         });
+    });
+
+    app.post("/api/v1/workspaces/:wid/growth/launch", async (req, rep) => {
+        const x = z.object({
+            objective: z.string().min(10).max(2000),
+            provider: z.enum(["gemini", "groq", "openai", "deepseek"]).optional(),
+            posts: z.coerce.number().int().min(3).max(14).default(7),
+        }).parse(req.body);
+        const workspaceId = req.params.wid;
+        const [accounts, brand] = await Promise.all([
+            prisma.socialAccount.findMany({ where: { workspaceId, isActive: true }, select: { platform: true, accountName: true, profileUrl: true } }),
+            prisma.brandProfile.findUnique({ where: { workspaceId } }),
+        ]);
+        if (!accounts.length) return rep.code(409).send({ error: "Add at least one social profile handle before launching your growth plan." });
+        const platformsInUse = [...new Set(accounts.map((a) => a.platform))];
+        const prompt = `Create a practical ${x.posts}-post social growth sprint. Return ONLY valid JSON, no markdown, with this shape: {"strategy":"...","brandPositioning":"...","visualIdentity":"...","weeklyActions":["..."],"posts":[{"platform":"INSTAGRAM","title":"...","caption":"...","hashtags":["#..."],"visualDirection":"...","callToAction":"..."}]}. Produce exactly ${x.posts} distinct posts, distribute across these platforms only: ${platformsInUse.join(", ")}. Every post must be original, useful, platform-native, non-repetitive and designed to encourage genuine conversation/saves/shares without engagement bait, fake claims or spam. Include practical visual direction so the user can create a branded image/video. Do not claim guaranteed follower growth. Objective: ${x.objective}. Brand voice: ${brand?.voice || "clear, useful and distinctive"}. Audience: ${brand?.audience || "infer from objective and ask useful questions in content"}. Brand guidelines: ${brand?.guidelines || "Use consistent visual identity, accessible language and truthful claims."}. Profiles: ${accounts.map((a) => `${a.platform}: @${a.accountName}${a.profileUrl ? ` (${a.profileUrl})` : ""}`).join("; ")}.`;
+        const run = await prisma.agentRun.create({ data: { workspaceId, agent: "Autonomous Growth Strategist", task: x.objective, status: "RUNNING", result: "Building brand-aware growth sprint..." } });
+        try {
+            const providerOrder = resolveProviderOrder(x.provider);
+            const raw = await (async () => {
+                for (const candidate of providerOrder) {
+                    try {
+                        const result = await callProvider(candidate, "You are an expert ethical social media growth strategist and brand creative director. Output strict RFC 8259 JSON only. Use double-quoted keys and strings. Never include trailing commas or markdown fences.", prompt);
+                        if (result) return result;
+                    } catch (error) { app.log?.warn?.({ provider: candidate, error: error.message }, "Growth provider failed"); }
+                }
+                throw new Error("No configured AI provider succeeded. Configure GEMINI_API_KEY, GROQ_API_KEY, OPENAI_API_KEY or DEEPSEEK_API_KEY.");
+            })();
+            let plan;
+            try {
+                plan = parseGrowthPlan(raw);
+            } catch (parseError) {
+                app.log?.warn?.({ error: parseError.message }, "Growth plan JSON invalid; attempting automatic repair");
+                plan = await repairGrowthPlanJson(raw, providerOrder);
+            }
+            const generatedPosts = Array.isArray(plan.posts) ? plan.posts :
+                Array.isArray(plan.content) ? plan.content :
+                Array.isArray(plan.contentCalendar) ? plan.contentCalendar : [];
+            if (!generatedPosts.length) throw new Error("The AI provider returned a strategy but no post content. Please retry or configure another AI provider.");
+            const created = [];
+            const normalizedPosts = generatedPosts.slice(0, x.posts).map((post, index) =>
+                normalizeGrowthPost(post, platformsInUse, index));
+            for (const post of normalizedPosts) {
+                const platform = post.platform;
+                const hashtags = post.hashtags.join(" ");
+                const body = [post.caption, hashtags, post.callToAction ? `\n\n${post.callToAction}` : "", post.visualDirection ? `\n\n[Visual direction] ${post.visualDirection}` : ""].filter(Boolean).join("").trim();
+                if (!body) continue;
+                created.push(await prisma.contentItem.create({ data: { workspaceId, platform, title: post.title, body, status: "DRAFT" } }));
+            }
+            if (!created.length) throw new Error("The AI returned empty post text. Please retry the growth launch.");
+            const brandAddendum = [plan.brandPositioning ? `AI positioning: ${plan.brandPositioning}` : "", plan.visualIdentity ? `Visual identity direction: ${plan.visualIdentity}` : ""].filter(Boolean).join("\n");
+            if (brandAddendum) {
+                await prisma.brandProfile.upsert({
+                    where: { workspaceId },
+                    create: { workspaceId, voice: brand?.voice || "", audience: brand?.audience || "", guidelines: [brand?.guidelines || "", brandAddendum].filter(Boolean).join("\n\n") },
+                    update: { guidelines: [brand?.guidelines || "", brandAddendum].filter(Boolean).join("\n\n") },
+                });
+            }
+            const result = JSON.stringify({ strategy: plan.strategy || "", brandPositioning: plan.brandPositioning || "", visualIdentity: plan.visualIdentity || "", weeklyActions: plan.weeklyActions || [], generatedDrafts: created.length, note: "Drafts saved for review. Connect each platform through its official authorization flow before enabling automatic publishing." }, null, 2);
+            await prisma.agentRun.update({ where: { id: run.id }, data: { status: "COMPLETED", result } });
+            return rep.code(201).send({ runId: run.id, plan: { ...plan, generatedDrafts: created.length }, drafts: created });
+        } catch (error) {
+            await prisma.agentRun.update({ where: { id: run.id }, data: { status: "FAILED", result: error.message || "Growth plan failed." } });
+            return rep.code(502).send({ error: error.message || "Unable to generate growth plan." });
+        }
     });
 
     app.post("/api/v1/workspaces/:wid/agents/run", async (req, rep) => {

@@ -134,6 +134,30 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
   const [selectedGuide, setSelectedGuide] = useState(null);
   const [contactForm, setContactForm] = useState({ name: "", email: "", teamSize: "2-10", message: "" });
   const [submitted, setSubmitted] = useState(false);
+  const [billingEmail, setBillingEmail] = useState("");
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [billingError, setBillingError] = useState("");
+
+  const startCheckout = async (plan) => {
+    setBillingError("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billingEmail)) {
+      setBillingError("Enter a valid billing email before continuing.");
+      return;
+    }
+    setBillingBusy(true);
+    try {
+      const result = await request("/billing/checkout", {
+        method: "POST", body: JSON.stringify({ plan, email: billingEmail.trim() }),
+      });
+      if (!result.url) throw new Error("Stripe did not return a checkout URL.");
+      window.location.assign(result.url);
+    } catch (error) {
+      setBillingError(error.message || "Unable to start checkout.");
+      setBillingBusy(false);
+    }
+  };
+
+
 
   useEffect(() => {
     document.title = routeMeta.title;
@@ -338,6 +362,11 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
             <div className="eyebrow">PRICING</div>
             <h1>Simple, transparent plans</h1>
             <p className="public-lead">Start with a self-serve workspace or reach out for agency and multi-team rollouts.</p>
+            <div className="panel billing-start">
+              <label htmlFor="billing-email">Billing email</label>
+              <input id="billing-email" type="email" autoComplete="email" placeholder="you@company.com" value={billingEmail} onChange={(e) => setBillingEmail(e.target.value)} />
+              {billingError && <p className="billing-error" role="alert">{billingError}</p>}
+            </div>
             <div className="public-grid">
               {[
                 {
@@ -376,13 +405,15 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
                       ))}
                     </ul>
                   </div>
-                  <a
-                    href={tier.href}
-                    onClick={(e) => { e.preventDefault(); navigate(tier.href); }}
-                    className="primary full"
-                  >
-                    {tier.cta}
-                  </a>
+                  {tier.name === "Growth" ? (
+                    <button type="button" className="primary full" disabled={billingBusy} onClick={() => startCheckout("growth")}>
+                      {billingBusy ? "Connecting to Stripe…" : "Subscribe to Growth"}
+                    </button>
+                  ) : (
+                    <a href={tier.href} onClick={(e) => { e.preventDefault(); navigate(tier.href); }} className="primary full">
+                      {tier.cta}
+                    </a>
+                  )}
                 </article>
               ))}
             </div>
@@ -495,6 +526,8 @@ function App({ onBackToSite }) {
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [showComposer, setShowComposer] = useState(false);
+  const [editingContentId, setEditingContentId] = useState("");
+  const [selectedContent, setSelectedContent] = useState(null);
 
   // Content & Schedule state
   const [draft, setDraft] = useState({ title: "", body: "", platform: "" });
@@ -503,6 +536,9 @@ function App({ onBackToSite }) {
   // Social Accounts state
   const [selectedPlatform, setSelectedPlatform] = useState("");
   const [accountName, setAccountName] = useState("");
+  const [accountProfileUrl, setAccountProfileUrl] = useState("");
+  const [growthObjective, setGrowthObjective] = useState("Grow a relevant audience, strengthen brand recognition and generate qualified enquiries.");
+  const [growthBusy, setGrowthBusy] = useState(false);
 
   // AI Agents state
   const [agentRole, setAgentRole] = useState("Content Strategist");
@@ -648,26 +684,60 @@ function App({ onBackToSite }) {
   async function createDraft(event) {
     event.preventDefault();
     try {
-      await request(`/workspaces/${workspaceId}/content`, {
-        method: "POST",
-        body: JSON.stringify({
-          title: draft.title,
-          body: draft.body,
-          ...(draft.platform ? { platform: draft.platform } : {}),
-        }),
-      });
+      const payload = {
+        title: draft.title,
+        body: draft.body,
+        ...(draft.platform ? { platform: draft.platform } : { platform: null }),
+      };
+      if (editingContentId) {
+        await request(`/content/${editingContentId}`, { method: "PATCH", body: JSON.stringify(payload) });
+      } else {
+        await request(`/workspaces/${workspaceId}/content`, { method: "POST", body: JSON.stringify(payload) });
+      }
       setDraft({ title: "", body: "", platform: "" });
+      setEditingContentId("");
       setShowComposer(false);
       await load();
-      flash("Draft saved to your content library.");
+      flash(editingContentId ? "Content updated." : "Draft saved to your content library.");
     } catch (e) {
       setError(e.message);
     }
   }
 
+  function editContent(item) {
+    setDraft({ title: item.title || "", body: item.body || "", platform: item.platform || "" });
+    setEditingContentId(item.id);
+    setSelectedContent(null);
+    setShowComposer(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function publishNow(item) {
+    const account = activeAccounts.find((a) => a.platform === item.platform && !a.isDevelopment && a.isActive)
+      || activeAccounts.find((a) => !a.isDevelopment && a.isActive);
+    if (!account) {
+      setError("No authorized publishing account is connected. Open Social Accounts and complete the platform authorization first; adding a handle alone does not grant publishing access.");
+      return;
+    }
+    try {
+      const scheduledAt = new Date(Date.now() + 60_000).toISOString();
+      await request(`/workspaces/${workspaceId}/schedule`, {
+        method: "POST",
+        body: JSON.stringify({ contentItemId: item.id, socialAccountId: account.id, scheduledAt }),
+      });
+      await load();
+      setSelectedContent(null);
+      setPage("Publishing Calendar");
+      flash("Post added to the publishing queue. It will publish when the worker processes it.");
+    } catch (e) { setError(e.message); }
+  }
+
   async function requestApproval(contentId) {
     try {
-      await request(`/content/${contentId}/request-approval`, { method: "POST" });
+      await request(`/content/${contentId}/request-approval`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
       await load();
       flash("Submitted for approval.");
     } catch (e) {
@@ -710,6 +780,26 @@ function App({ onBackToSite }) {
     }
   }
 
+  async function launchGrowthPlan(event) {
+    event.preventDefault();
+    if (!growthObjective.trim()) return;
+    setGrowthBusy(true);
+    setError("");
+    try {
+      const result = await request(`/workspaces/${workspaceId}/growth/launch`, {
+        method: "POST",
+        body: JSON.stringify({ objective: growthObjective.trim(), provider: agentProvider, posts: 7 }),
+      });
+      await load();
+      setPage("Content Studio");
+      flash(`Growth sprint created: ${result.plan?.generatedDrafts || result.drafts?.length || 0} original drafts saved for review.`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setGrowthBusy(false);
+    }
+  }
+
   async function approvalDecision(id, decision) {
     try {
       await request(`/approvals/${id}/decision`, {
@@ -740,13 +830,14 @@ function App({ onBackToSite }) {
     event.preventDefault();
     if (!selectedPlatform || !accountName.trim()) return;
     try {
-      await request(`/workspaces/${workspaceId}/accounts/dev-connect`, {
+      await request(`/workspaces/${workspaceId}/accounts/register-handle`, {
         method: "POST",
-        body: JSON.stringify({ platform: selectedPlatform, accountName: accountName.trim() }),
+        body: JSON.stringify({ platform: selectedPlatform, accountName: accountName.trim(), profileUrl: accountProfileUrl.trim() }),
       });
       setAccountName("");
+      setAccountProfileUrl("");
       await load();
-      flash(`${prettyPlatform(selectedPlatform)} account connected.`);
+      flash(`${prettyPlatform(selectedPlatform)} profile added. Authorize the platform to enable publishing.`);
     } catch (e) {
       setError(e.message);
     }
@@ -1166,10 +1257,10 @@ function App({ onBackToSite }) {
               <section className="panel composer-panel">
                 <div className="panel-head">
                   <div>
-                    <h3>Create content</h3>
+                    <h3>{editingContentId ? "Edit content" : "Create content"}</h3>
                     <p>Save a draft to your library, submit for approval, then schedule to a connected channel.</p>
                   </div>
-                  <button type="button" className="icon-button" onClick={() => setShowComposer(false)}>
+                  <button type="button" className="icon-button" onClick={() => { setShowComposer(false); setEditingContentId(""); setDraft({ title: "", body: "", platform: "" }); }}>
                     <X size={17} />
                   </button>
                 </div>
@@ -1200,8 +1291,8 @@ function App({ onBackToSite }) {
                     />
                   </label>
                   <div className="form-actions">
-                    <button type="button" className="secondary" onClick={() => setShowComposer(false)}>Cancel</button>
-                    <button type="submit" className="primary"><Plus size={15} /> Save draft</button>
+                    <button type="button" className="secondary" onClick={() => { setShowComposer(false); setEditingContentId(""); setDraft({ title: "", body: "", platform: "" }); }}>Cancel</button>
+                    <button type="submit" className="primary"><Plus size={15} /> {editingContentId ? "Save changes" : "Save draft"}</button>
                   </div>
                 </form>
               </section>
@@ -1216,7 +1307,15 @@ function App({ onBackToSite }) {
                   <ContentRow
                     key={item.id}
                     item={item}
+                    onView={() => setSelectedContent(item)}
+                    onEdit={item.status === "DRAFT" ? () => editContent(item) : undefined}
                     onReview={item.status === "DRAFT" ? () => requestApproval(item.id) : undefined}
+                    onApprove={item.status === "IN_REVIEW" ? () => {
+                      const approval = approvalList.find((entry) => entry.contentId === item.id);
+                      if (approval) approvalDecision(approval.id, "APPROVED");
+                      else setError("This item has no pending approval request. Submit it for review first.");
+                    } : undefined}
+                    onPublish={item.status === "APPROVED" ? () => publishNow(item) : undefined}
                   />
                 ))
               ) : (
@@ -1229,6 +1328,20 @@ function App({ onBackToSite }) {
                 />
               )}
             </section>
+            {selectedContent && (
+              <section className="panel content-preview-panel">
+                <div className="panel-head">
+                  <div><h3>{selectedContent.title}</h3><p>{selectedContent.platform ? prettyPlatform(selectedContent.platform) : "All platforms"} · <Status value={selectedContent.status} /></p></div>
+                  <button type="button" className="icon-button" onClick={() => setSelectedContent(null)} aria-label="Close preview"><X size={17} /></button>
+                </div>
+                <div className="content-preview-body">{selectedContent.body || "No caption added."}</div>
+                <div className="form-actions">
+                  {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => editContent(selectedContent)}>Edit content</button>}
+                  {selectedContent.status === "DRAFT" && <button type="button" className="primary" onClick={() => { requestApproval(selectedContent.id); setSelectedContent(null); }}>Submit for approval</button>}
+                  {selectedContent.status === "APPROVED" && <button type="button" className="primary" onClick={() => publishNow(selectedContent)}>Publish now</button>}
+                </div>
+              </section>
+            )}
           </>
         )}
 
@@ -1371,9 +1484,18 @@ function App({ onBackToSite }) {
                         placeholder={`e.g. @${selectedPlatform.toLowerCase()}_handle`}
                       />
                     </label>
+                    <label className="wide">
+                      Public profile URL (optional)
+                      <input
+                        type="url"
+                        value={accountProfileUrl}
+                        onChange={(e) => setAccountProfileUrl(e.target.value)}
+                        placeholder="https://www.instagram.com/yourbrand/"
+                      />
+                    </label>
                     <div className="form-actions">
                       <button type="submit" className="primary small">
-                        <Plus size={14} /> Connect account
+                        <Plus size={14} /> Add profile
                       </button>
                     </div>
                   </form>
@@ -1383,7 +1505,7 @@ function App({ onBackToSite }) {
                       <div className="list-row" key={acc.id}>
                         <div className="row-main">
                           <b>{acc.accountName || selectedPlatform}</b>
-                          <small>{acc.isActive ? "Active" : "Inactive"}{acc.isDevelopment ? " · Dev account" : ""}</small>
+                          <small>{acc.isActive ? "Profile saved" : "Inactive"}{acc.isDevelopment ? " · Authorization required for publishing" : " · Connected"}</small>
                         </div>
                         <Status value={acc.isActive ? "CONNECTED" : "DISCONNECTED"} />
                         <button type="button" className="secondary small" onClick={() => toggleSocialAccount(acc)}>
@@ -1404,6 +1526,31 @@ function App({ onBackToSite }) {
 
         {page === "AI Agents" && (
           <div className="agent-workspace">
+            <article className="panel agent-composer growth-launch-panel">
+              <div className="panel-head">
+                <div>
+                  <h3><Sparkles size={18} /> Autonomous Growth Studio</h3>
+                  <p>Tell SocialOps what you want to achieve. Your agents use your saved profiles and brand identity to build a tailored content sprint.</p>
+                </div>
+                <Target size={20} />
+              </div>
+              <div className="callout">
+                <Radio size={18} />
+                <div><b>{accountList.filter((account) => account.isActive).length} social profiles added</b><p>Add your handles in Social Accounts first. Profile handles inform the plan; official platform authorization is still required for publishing and analytics.</p></div>
+              </div>
+              <form className="agent-form" onSubmit={launchGrowthPlan}>
+                <label>
+                  Your growth goal
+                  <textarea rows="3" value={growthObjective} onChange={(e) => setGrowthObjective(e.target.value)} placeholder="e.g. Grow my Kenyan skincare brand among women aged 20–35 and turn engagement into online orders." required minLength="10" />
+                </label>
+                <div className="agent-form-footer">
+                  <small className="muted">Creates 7 unique, platform-specific drafts with captions, hashtags, calls to action and visual direction. Drafts remain yours to review.</small>
+                  <button type="submit" className="primary" disabled={growthBusy || accountList.filter((account) => account.isActive).length === 0}>
+                    {growthBusy ? <LoaderCircle className="spin" size={16} /> : <Sparkles size={16} />} {growthBusy ? "Building growth plan…" : "Build my growth plan"}
+                  </button>
+                </div>
+              </form>
+            </article>
             <article className="panel agent-composer">
               <div className="panel-head">
                 <div>
@@ -1907,7 +2054,8 @@ function App({ onBackToSite }) {
                 <div className="list-row" key={approval.id}>
                   <div className="approval-icon"><ShieldCheck size={18} /></div>
                   <div className="row-main">
-                    <b>Content review request</b>
+                    <b>{approval.content?.title || "Content review request"}</b>
+                    <small className="approval-content-preview">{approval.content?.body || "No caption available"}</small>
                     <small>Submitted {approval.createdAt ? new Date(approval.createdAt).toLocaleString() : ""}</small>
                   </div>
                   <button type="button" className="secondary small" onClick={() => approvalDecision(approval.id, "REJECTED")}>Reject</button>
@@ -2206,7 +2354,7 @@ function Status({ value }) {
   return <span className={`status status-${String(value || "draft").toLowerCase()}`}>{String(value || "DRAFT").replaceAll("_", " ")}</span>;
 }
 
-function ContentRow({ item, onReview }) {
+function ContentRow({ item, onView, onEdit, onReview, onApprove, onPublish }) {
   return (
     <div className="content-row">
       <div className="content-type"><FileText size={17} /></div>
@@ -2216,7 +2364,13 @@ function ContentRow({ item, onReview }) {
       </div>
       {item.platform && <span className="platform-tag">{prettyPlatform(item.platform)}</span>}
       <Status value={item.status} />
-      {onReview && <button type="button" className="secondary small" onClick={onReview}>Request review</button>}
+      <div className="content-row-actions">
+        <button type="button" className="secondary small" onClick={onView}>Read</button>
+        {onEdit && <button type="button" className="secondary small" onClick={onEdit}>Edit</button>}
+        {onReview && <button type="button" className="secondary small" onClick={onReview}>Submit for review</button>}
+        {onApprove && <button type="button" className="primary small" onClick={onApprove}>Approve</button>}
+        {onPublish && <button type="button" className="primary small" onClick={onPublish}>Publish now</button>}
+      </div>
     </div>
   );
 }
