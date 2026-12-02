@@ -513,6 +513,90 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
   );
 }
 
+function xmlEscape(value = "") {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+function wrapPosterText(value, maxChars, maxLines = 3) {
+  const words = String(value || "").replace(/\s+/g, " ").trim().split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxChars && line) { lines.push(line); line = word; }
+    else line = next;
+    if (lines.length === maxLines) break;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
+    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[.…]+$/, "")}…`;
+  }
+  return lines;
+}
+
+function createBrandedPoster(item, brand = {}) {
+  const layouts = {
+    INSTAGRAM: [1080, 1080], FACEBOOK: [1200, 1200], LINKEDIN: [1200, 627],
+    X: [1200, 675], TIKTOK: [1080, 1920], YOUTUBE: [1280, 720],
+    PINTEREST: [1000, 1500], THREADS: [1080, 1080],
+  };
+  const [width, height] = layouts[item.platform] || [1080, 1080];
+  const palette = {
+    INSTAGRAM: ["#21133f", "#8b5cf6", "#f973b7"], FACEBOOK: ["#102a56", "#2563eb", "#38bdf8"],
+    LINKEDIN: ["#092b3c", "#087e8b", "#45c6a8"], X: ["#111827", "#374151", "#9ca3af"],
+    TIKTOK: ["#10101b", "#0f766e", "#e879f9"], YOUTUBE: ["#3a1018", "#dc2626", "#fb923c"],
+    PINTEREST: ["#4a101d", "#bd1e3b", "#fb7185"], THREADS: ["#171717", "#525252", "#d4d4d4"],
+  };
+  const [bg, accent, accent2] = palette[item.platform] || ["#172554", "#6366f1", "#22d3ee"];
+  const compact = height < 800;
+  const title = wrapPosterText(item.title || item.body || "A fresh idea for your audience", compact ? 25 : 27, compact ? 3 : 4);
+  const copy = String(item.body || "").replace(/https?:\/\/\S+/g, "").replace(/#[\w]+/g, "").trim();
+  const subtitle = wrapPosterText(copy, compact ? 48 : 42, 3);
+  const top = compact ? 54 : 92;
+  const titleY = compact ? 185 : 280;
+  const titleSize = compact ? 64 : 76;
+  const titleMarkup = title.map((line, i) => `<text x="${width * .09}" y="${titleY + i * (titleSize * 1.08)}" font-family="Arial,Helvetica,sans-serif" font-size="${titleSize}" font-weight="800" letter-spacing="-2" fill="#ffffff">${xmlEscape(line)}</text>`).join("");
+  const subtitleY = titleY + title.length * (titleSize * 1.08) + (compact ? 55 : 72);
+  const subtitleMarkup = subtitle.map((line, i) => `<text x="${width * .09}" y="${subtitleY + i * 38}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 25 : 28}" font-weight="400" fill="#e8eaf6">${xmlEscape(line)}</text>`).join("");
+  const brandLabel = String(brand.name || brand.brandName || "YOUR BRAND").toUpperCase().slice(0, 28);
+  const footerY = height - (compact ? 72 : 105);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#090d1c"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient><filter id="blur"><feGaussianBlur stdDeviation="60"/></filter></defs>
+  <rect width="100%" height="100%" fill="url(#bg)"/><circle cx="${width * .87}" cy="${height * .12}" r="${width * .22}" fill="${accent}" opacity=".28" filter="url(#blur)"/><circle cx="${width * .08}" cy="${height * .82}" r="${width * .2}" fill="${accent2}" opacity=".22" filter="url(#blur)"/>
+  <path d="M ${width * .72} 0 L ${width} 0 L ${width} ${height * .48} Z" fill="url(#glow)" opacity=".16"/><rect x="${width * .09}" y="${top}" width="92" height="9" rx="5" fill="url(#glow)"/>
+  <text x="${width * .09}" y="${top - 22}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 20 : 23}" font-weight="700" letter-spacing="5" fill="#dce5ff">${xmlEscape(brandLabel)}</text>
+  ${titleMarkup}${subtitleMarkup}
+  <rect x="${width * .09}" y="${footerY - 34}" width="${width * .82}" height="2" fill="#ffffff" opacity=".22"/><text x="${width * .09}" y="${footerY + 10}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 19 : 22}" font-weight="700" letter-spacing="2" fill="#ffffff">${xmlEscape(item.platform ? `MADE FOR ${prettyPlatform(item.platform).toUpperCase()}` : "IDEAS WORTH SHARING")}</text>
+  <text x="${width * .91}" y="${footerY + 10}" text-anchor="end" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 17 : 20}" fill="#dbeafe">SOCIALOPS</text>
+  <circle cx="${width * .91}" cy="${height * .12}" r="${compact ? 9 : 13}" fill="${accent2}"/><circle cx="${width * .87}" cy="${height * .12}" r="${compact ? 4 : 6}" fill="#fff"/>
+  </svg>`;
+}
+
+function downloadPoster(svg, filename, asPng = false) {
+  if (!svg) return;
+  const safeName = (filename || "socialops-poster").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "socialops-poster";
+  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  if (!asPng) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = `${safeName}.svg`; a.click(); URL.revokeObjectURL(url);
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas"); canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d"); ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    canvas.toBlob((png) => {
+      if (!png) return;
+      const pngUrl = URL.createObjectURL(png); const a = document.createElement("a");
+      a.href = pngUrl; a.download = `${safeName}.png`; a.click(); URL.revokeObjectURL(pngUrl);
+    }, "image/png");
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); };
+  img.src = url;
+}
+
 function App({ onBackToSite }) {
   const [workspaceId, setWorkspaceId] = useState(() => localStorage.getItem("socialops.workspace") || "");
   const [workspaceName, setWorkspaceName] = useState("My Workspace");
@@ -710,6 +794,19 @@ function App({ onBackToSite }) {
     setSelectedContent(null);
     setShowComposer(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function generateContentVisual(item) {
+    try {
+      const visualSvg = createBrandedPoster(item, brand);
+      const updated = await request(`/content/${item.id}/visual`, {
+        method: "PUT",
+        body: JSON.stringify({ visualSvg }),
+      });
+      setSelectedContent(updated);
+      setData((prev) => ({ ...prev, content: prev.content.map((entry) => entry.id === updated.id ? updated : entry) }));
+      flash("Branded visual created and saved with this post.");
+    } catch (e) { setError(e.message); }
   }
 
   async function publishNow(item) {
@@ -1335,6 +1432,10 @@ function App({ onBackToSite }) {
                   <button type="button" className="icon-button" onClick={() => setSelectedContent(null)} aria-label="Close preview"><X size={17} /></button>
                 </div>
                 <div className="content-preview-body">{selectedContent.body || "No caption added."}</div>
+                <section className="visual-studio-card">
+                  <div className="visual-studio-heading"><div><h4>Post visual</h4><p>Create a branded poster that matches this content. Sized for {selectedContent.platform ? prettyPlatform(selectedContent.platform) : "social media"}.</p></div><button type="button" className="primary small" onClick={() => generateContentVisual(selectedContent)}><Sparkles size={14} /> {selectedContent.visualSvg ? "Regenerate visual" : "Create visual"}</button></div>
+                  {selectedContent.visualSvg ? <><div className="poster-preview"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(selectedContent.visualSvg)}`} alt={`Poster for ${selectedContent.title}`} /></div><div className="form-actions"><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, false)}>Download SVG</button><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, true)}>Download PNG</button></div></> : <div className="visual-empty"><Sparkles size={22}/><span>Your branded poster will appear here.</span><small>Generate it once, then download it as a high-resolution PNG or editable SVG.</small></div>}
+                </section>
                 <div className="form-actions">
                   {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => editContent(selectedContent)}>Edit content</button>}
                   {selectedContent.status === "DRAFT" && <button type="button" className="primary" onClick={() => { requestApproval(selectedContent.id); setSelectedContent(null); }}>Submit for approval</button>}

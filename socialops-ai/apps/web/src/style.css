@@ -2187,3 +2187,15 @@ button.platform-card:hover,
 .content-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; color: #344054; padding: 16px 0; border-top: 1px solid #eef0f5; }
 .approval-content-preview { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 680px; max-height: 120px; overflow: auto; line-height: 1.5; margin: 6px 0; }
 @media (max-width: 760px) { .content-row-actions { width: 100%; justify-content: flex-start; margin-left: 48px; } .content-row { gap: 8px; } }
+
+
+/* Branded visual creation in Content Studio */
+.visual-studio-card { margin: 18px 0 22px; padding: 18px; border: 1px solid #e2e6f0; border-radius: 14px; background: linear-gradient(145deg, #fbfcff, #f5f6fc); }
+.visual-studio-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
+.visual-studio-heading h4 { margin:0 0 4px; font-size:15px; color:#202b43; }
+.visual-studio-heading p { margin:0; color:#68738a; font-size:12px; }
+.poster-preview { display:flex; justify-content:center; padding:16px; border-radius:12px; background: repeating-conic-gradient(#eef0f5 0% 25%, #fff 0% 50%) 50% / 20px 20px; }
+.poster-preview img { display:block; max-width:min(100%, 520px); max-height:640px; width:auto; height:auto; object-fit:contain; border-radius:8px; box-shadow:0 12px 34px #18213b24; }
+.visual-empty { min-height:150px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#667085; text-align:center; border:1px dashed #cbd2e1; border-radius:10px; background:#fff; }
+.visual-empty svg { color:#7165d8; } .visual-empty span { color:#344054; font-weight:700; } .visual-empty small { max-width:360px; }
+@media(max-width:640px) { .visual-studio-card { padding:12px; } .visual-studio-heading { align-items:flex-start; flex-direction:column; } .poster-preview { padding:8px; } .poster-preview img { max-height:520px; } }

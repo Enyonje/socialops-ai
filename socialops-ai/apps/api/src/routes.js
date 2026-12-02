@@ -473,6 +473,18 @@ export async function routes(app) {
         });
     });
 
+    app.put("/api/v1/content/:id/visual", async (req, rep) => {
+        const x = z.object({ visualSvg: z.string().min(20).max(250000) }).parse(req.body);
+        const current = await prisma.contentItem.findUnique({ where: { id: req.params.id } });
+        if (!current) return rep.code(404).send({ error: "Content item not found" });
+        if (current.status === "PUBLISHED") return rep.code(409).send({ error: "Published content is locked. Duplicate it to create a new visual." });
+        if (!x.visualSvg.trim().startsWith("<svg")) return rep.code(400).send({ error: "Visual must be a valid SVG poster." });
+        return prisma.contentItem.update({
+            where: { id: current.id },
+            data: { visualSvg: x.visualSvg },
+        });
+    });
+
     app.post("/api/v1/content/:id/request-approval", async (req, rep) => {
         const c = await prisma.contentItem.findUniqueOrThrow({ where: { id: req.params.id } });
         await prisma.contentItem.update({ where: { id: c.id }, data: { status: "IN_REVIEW" } });

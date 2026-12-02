@@ -102,6 +102,7 @@ model ContentItem {
   workspaceId  String
   title        String
   body         String          @default("")
+  visualSvg    String?         @db.Text
   platform     SocialPlatform?
   status       ContentStatus   @default(DRAFT)
   scheduledAt  DateTime?
