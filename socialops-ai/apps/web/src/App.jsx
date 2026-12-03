@@ -88,7 +88,7 @@ async function request(path, options = {}) {
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     });
   } catch {
-    throw new Error(`Cannot reach the SocialOps API at ${API}. Check the API deployment and VITE_API_URL.`);
+    throw new Error("Unable to connect to SocialOps. Please try again in a moment.");
   }
   const type = response.headers.get("content-type") || "";
   const payload = type.includes("application/json") ? await response.json() : await response.text();
@@ -560,16 +560,28 @@ function createBrandedPoster(item, brand = {}) {
   const subtitleMarkup = subtitle.map((line, i) => `<text x="${width * .09}" y="${subtitleY + i * 38}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 25 : 28}" font-weight="400" fill="#e8eaf6">${xmlEscape(line)}</text>`).join("");
   const brandLabel = String(brand.name || brand.brandName || "YOUR BRAND").toUpperCase().slice(0, 28);
   const footerY = height - (compact ? 72 : 105);
+  const visualY = compact ? height * .73 : height * .68;
+  const visualX = width * .77;
+  const visual = `<g opacity=".94" transform="translate(${visualX} ${visualY})">
+    <circle r="${compact ? 116 : 145}" fill="url(#artGlow)" opacity=".22"/>
+    <circle r="${compact ? 86 : 108}" fill="none" stroke="#ffffff" stroke-opacity=".32" stroke-width="3" stroke-dasharray="8 12"/>
+    <path d="M -95 12 C -48 -104 16 -105 92 -16 C 31 -51 -10 7 -31 83 C -48 55 -70 34 -95 12Z" fill="url(#artGlow)" opacity=".9"/>
+    <path d="M -72 57 L -14 -16 L 22 22 L 79 -65" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="79" cy="-65" r="13" fill="#fff"/><circle cx="-72" cy="57" r="9" fill="${accent2}"/>
+    <rect x="-${compact ? 120 : 150}" y="${compact ? 112 : 140}" width="${compact ? 240 : 300}" height="${compact ? 58 : 70}" rx="18" fill="#fff" fill-opacity=".13" stroke="#fff" stroke-opacity=".25"/>
+    <circle cx="-${compact ? 92 : 116}" cy="${compact ? 141 : 175}" r="9" fill="${accent2}"/><path d="M -${compact ? 70 : 88} ${compact ? 141 : 175} h ${compact ? 125 : 160}" stroke="#fff" stroke-opacity=".85" stroke-width="7" stroke-linecap="round"/>
+  </g>`;
+  const direction = String(item.visualDirection || "").slice(0, 100);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#090d1c"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient><filter id="blur"><feGaussianBlur stdDeviation="60"/></filter></defs>
-  <rect width="100%" height="100%" fill="url(#bg)"/><circle cx="${width * .87}" cy="${height * .12}" r="${width * .22}" fill="${accent}" opacity=".28" filter="url(#blur)"/><circle cx="${width * .08}" cy="${height * .82}" r="${width * .2}" fill="${accent2}" opacity=".22" filter="url(#blur)"/>
-  <path d="M ${width * .72} 0 L ${width} 0 L ${width} ${height * .48} Z" fill="url(#glow)" opacity=".16"/><rect x="${width * .09}" y="${top}" width="92" height="9" rx="5" fill="url(#glow)"/>
-  <text x="${width * .09}" y="${top - 22}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 20 : 23}" font-weight="700" letter-spacing="5" fill="#dce5ff">${xmlEscape(brandLabel)}</text>
-  ${titleMarkup}${subtitleMarkup}
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#090d1c"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient><linearGradient id="artGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent2}"/><stop offset=".55" stop-color="${accent}"/><stop offset="1" stop-color="#ffffff"/></linearGradient><pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="#fff" opacity=".13"/></pattern><filter id="blur"><feGaussianBlur stdDeviation="60"/></filter></defs>
+  <rect width="100%" height="100%" fill="url(#bg)"/><rect width="100%" height="100%" fill="url(#dots)"/><circle cx="${width * .87}" cy="${height * .12}" r="${width * .22}" fill="${accent}" opacity=".28" filter="url(#blur)"/><circle cx="${width * .08}" cy="${height * .82}" r="${width * .2}" fill="${accent2}" opacity=".22" filter="url(#blur)"/>
+  <path d="M ${width * .72} 0 L ${width} 0 L ${width} ${height * .48} Z" fill="url(#glow)" opacity=".16"/><path d="M 0 ${height * .64} Q ${width * .3} ${height * .54} ${width * .57} ${height * .75} T ${width} ${height * .68} L ${width} ${height} L 0 ${height}Z" fill="url(#glow)" opacity=".06"/>
+  <rect x="${width * .09}" y="${top}" width="92" height="9" rx="5" fill="url(#glow)"/><text x="${width * .09}" y="${top - 22}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 20 : 23}" font-weight="700" letter-spacing="5" fill="#dce5ff">${xmlEscape(brandLabel)}</text>
+  ${titleMarkup}${subtitleMarkup}${visual}
   <rect x="${width * .09}" y="${footerY - 34}" width="${width * .82}" height="2" fill="#ffffff" opacity=".22"/><text x="${width * .09}" y="${footerY + 10}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 19 : 22}" font-weight="700" letter-spacing="2" fill="#ffffff">${xmlEscape(item.platform ? `MADE FOR ${prettyPlatform(item.platform).toUpperCase()}` : "IDEAS WORTH SHARING")}</text>
   <text x="${width * .91}" y="${footerY + 10}" text-anchor="end" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 17 : 20}" fill="#dbeafe">SOCIALOPS</text>
   <circle cx="${width * .91}" cy="${height * .12}" r="${compact ? 9 : 13}" fill="${accent2}"/><circle cx="${width * .87}" cy="${height * .12}" r="${compact ? 4 : 6}" fill="#fff"/>
-  </svg>`;
+  ${direction ? `<desc>${xmlEscape(direction)}</desc>` : ""}</svg>`;
 }
 
 function downloadPoster(svg, filename, asPng = false) {
@@ -1220,7 +1232,6 @@ function App({ onBackToSite }) {
                 Public site
               </button>
             )}
-            <div className="api-status"><span /> {API}</div>
             <button type="button" className="icon-button" title="Refresh data" onClick={load}>
               <RefreshCw size={17} className={loading ? "spin" : ""} />
             </button>
@@ -2383,7 +2394,7 @@ function App({ onBackToSite }) {
         {page === "Settings" && (
           <section className="panel">
             <div className="panel-head">
-              <div><h3>Workspace settings</h3><p>Manage workspace labels, API target, and session</p></div>
+              <div><h3>Workspace settings</h3><p>Manage workspace labels and session</p></div>
               <Settings2 size={18} />
             </div>
             <form className="brand-form" onSubmit={saveWorkspacePreferences}>
@@ -2404,10 +2415,6 @@ function App({ onBackToSite }) {
                   value={workspaceSettings.workspaceName}
                   onChange={(e) => setWorkspaceSettings({ ...workspaceSettings, workspaceName: e.target.value })}
                 />
-              </label>
-              <label>
-                API endpoint
-                <input readOnly value={workspaceSettings.apiUrl} />
               </label>
               <div className="form-actions">
                 <button type="button" className="secondary" onClick={resetWorkspaceSession}>Switch / reset workspace</button>
