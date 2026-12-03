@@ -252,8 +252,6 @@ function normalizeGrowthPlatform(value, allowedPlatforms, fallbackIndex = 0) {
     };
     const normalized = aliases[compact] || raw;
     if (allowedPlatforms.includes(normalized)) return normalized;
-    // Models often return display labels or omit a platform. Keep the draft
-    // rather than discarding it; distribute it across the user's registered platforms.
     return allowedPlatforms[fallbackIndex % allowedPlatforms.length];
 }
 
@@ -375,7 +373,7 @@ export async function routes(app) {
         return { content, accounts, queued, approvals, unreadInteractions };
     });
 
-    app.get("/api/v1/workspaces/:wid/accounts", async (req, rep) => {
+    app.get("/api/v1/workspaces/:wid/accounts", async (req) => {
         return prisma.socialAccount.findMany({
             where: { workspaceId: req.params.wid },
             select: {
@@ -506,7 +504,7 @@ export async function routes(app) {
         return rep.code(201).send(approval);
     });
 
-    app.get("/api/v1/workspaces/:wid/approvals", async (req, rep) => {
+    app.get("/api/v1/workspaces/:wid/approvals", async (req) => {
         return prisma.approval.findMany({
             where: { workspaceId: req.params.wid, status: "PENDING" },
             orderBy: { createdAt: "desc" },
@@ -639,12 +637,12 @@ export async function routes(app) {
         }).parse(req.body);
         const workspaceId = req.params.wid;
         const [accounts, brand] = await Promise.all([
-            prisma.socialAccount.findMany({ where: { workspaceId, isActive: true }, select: { platform: true, accountName: true, profileUrl: true } }),
+            prisma.socialAccount.findMany({ where: { workspaceId, isActive: true }, select: { platform: true, accountName: true } }),
             prisma.brandProfile.findUnique({ where: { workspaceId } }),
         ]);
         if (!accounts.length) return rep.code(409).send({ error: "Add at least one social profile handle before launching your growth plan." });
         const platformsInUse = [...new Set(accounts.map((a) => a.platform))];
-        const prompt = `Create a practical ${x.posts}-post social growth sprint. Return ONLY valid JSON, no markdown, with this shape: {"strategy":"...","brandPositioning":"...","visualIdentity":"...","weeklyActions":["..."],"posts":[{"platform":"INSTAGRAM","title":"...","caption":"...","hashtags":["#..."],"visualDirection":"...","callToAction":"..."}]}. Produce exactly ${x.posts} distinct posts, distribute across these platforms only: ${platformsInUse.join(", ")}. Every post must be original, useful, platform-native, non-repetitive and designed to encourage genuine conversation/saves/shares without engagement bait, fake claims or spam. Include practical visual direction so the user can create a branded image/video. Do not claim guaranteed follower growth. Objective: ${x.objective}. Brand voice: ${brand?.voice || "clear, useful and distinctive"}. Audience: ${brand?.audience || "infer from objective and ask useful questions in content"}. Brand guidelines: ${brand?.guidelines || "Use consistent visual identity, accessible language and truthful claims."}. Profiles: ${accounts.map((a) => `${a.platform}: @${a.accountName}${a.profileUrl ? ` (${a.profileUrl})` : ""}`).join("; ")}.`;
+        const prompt = `Create a practical ${x.posts}-post social growth sprint. Return ONLY valid JSON, no markdown, with this shape: {"strategy":"...","brandPositioning":"...","visualIdentity":"...","weeklyActions":["..."],"posts":[{"platform":"INSTAGRAM","title":"...","caption":"...","hashtags":["#..."],"visualDirection":"...","callToAction":"..."}]}. Produce exactly ${x.posts} distinct posts, distribute across these platforms only: ${platformsInUse.join(", ")}. Every post must be original, useful, platform-native, non-repetitive and designed to encourage genuine conversation/saves/shares without engagement bait, fake claims or spam. Include practical visual direction so the user can create a branded image/video. Do not claim guaranteed follower growth. Objective: ${x.objective}. Brand voice: ${brand?.voice || "clear, useful and distinctive"}. Audience: ${brand?.audience || "infer from objective and ask useful questions in content"}. Brand guidelines: ${brand?.guidelines || "Use consistent visual identity, accessible language and truthful claims."}. Profiles: ${accounts.map((a) => `${a.platform}: @${a.accountName}`).join("; ")}.`;
         const run = await prisma.agentRun.create({ data: { workspaceId, agent: "Autonomous Growth Strategist", task: x.objective, status: "RUNNING", result: "Building brand-aware growth sprint..." } });
         try {
             const providerOrder = resolveProviderOrder(x.provider);
@@ -698,40 +696,25 @@ export async function routes(app) {
 
     app.post("/api/v1/workspaces/:wid/agents/run", async (req, rep) => {
         const x = z.object({
-            agent: z.string().min(1),
-            task: z.string().min(3),
+            agent: z.string().min(1).max(120).default("SocialOps Agent"),
+            task: z.string().min(1).max(4000),
             provider: z.enum(["gemini", "groq", "openai", "deepseek"]).optional(),
         }).parse(req.body);
-
+        const workspaceId = req.params.wid;
         const run = await prisma.agentRun.create({
-            data: {
-                workspaceId: req.params.wid,
-                agent: x.agent,
-                task: x.task,
-                status: "RUNNING",
-                result: "Executing task...",
-            },
+            data: { workspaceId, agent: x.agent, task: x.task, status: "RUNNING", result: "Running agent task..." },
         });
-
-        try {
-            const outcome = await runAgentTask({
-                workspaceId: req.params.wid,
-                agent: x.agent,
-                task: x.task,
-                provider: x.provider,
-            });
-            const updated = await prisma.agentRun.update({
-                where: { id: run.id },
-                data: { status: outcome.status, result: outcome.result },
-            });
-            return rep.code(201).send(updated);
-        } catch (err) {
-            const failed = await prisma.agentRun.update({
-                where: { id: run.id },
-                data: { status: "FAILED", result: err?.message || "Agent execution error." },
-            });
-            return rep.code(201).send(failed);
-        }
+        const outcome = await runAgentTask({
+            workspaceId,
+            agent: x.agent,
+            task: x.task,
+            provider: x.provider,
+        });
+        const updated = await prisma.agentRun.update({
+            where: { id: run.id },
+            data: { status: outcome.status, result: outcome.result },
+        });
+        return rep.code(outcome.status === "COMPLETED" ? 201 : 502).send(updated);
     });
 
     app.get("/api/v1/workspaces/:wid/agents/runs", (req) =>
