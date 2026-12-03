@@ -1,0 +1,18 @@
+{
+  "name": "socialops-ai",
+  "version": "0.2.0",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace @socialops/api",
+    "dev:web": "npm run dev --workspace @socialops/web",
+    "build:api": "npm run build --workspace @socialops/api",
+    "build:web": "npm run build --workspace @socialops/web",
+    "build": "npm run build:api && npm run build:web",
+    "db:generate": "npm run db:generate --workspace @socialops/api",
+    "db:deploy": "npm run db:deploy --workspace @socialops/api"
+  }
+}

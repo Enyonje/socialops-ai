@@ -375,12 +375,19 @@ export async function routes(app) {
         return { content, accounts, queued, approvals, unreadInteractions };
     });
 
-    app.get("/api/v1/workspaces/:wid/accounts", (req) =>
-        prisma.socialAccount.findMany({
+    app.get("/api/v1/workspaces/:wid/accounts", async (req, rep) => {
+        return prisma.socialAccount.findMany({
             where: { workspaceId: req.params.wid },
-            select: { id: true, platform: true, accountName: true, profileUrl: true, isDevelopment: true, isActive: true, createdAt: true },
-        })
-    );
+            select: {
+                id: true,
+                platform: true,
+                accountName: true,
+                isDevelopment: true,
+                isActive: true,
+                createdAt: true,
+            },
+        });
+    });
 
     // Register a public profile handle without pretending OAuth publishing is connected.
     app.post("/api/v1/workspaces/:wid/accounts/register-handle", async (req, rep) => {
