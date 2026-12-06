@@ -3,7 +3,7 @@ import {
   Activity, AlertCircle, ArrowUpRight, Bell, CalendarDays, Check, CheckCircle2,
   ChevronRight, CircleHelp, Clock3, Command, FileText, Hash, Home, Inbox,
   Layers3, LoaderCircle, MessageSquare, Plus, Radio, RefreshCw, Search,
-  Settings2, ShieldCheck, Sparkles, Target, Users, WandSparkles, X
+  Settings2, ShieldCheck, Sparkles, Target, Users, WandSparkles, X, Bot, ScanSearch, Share2, Send, Gauge
 } from "lucide-react";
 
 const API = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:4000/api/v1" : "/api/v1")).replace(/\/$/, "");
@@ -147,7 +147,7 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
     setBillingBusy(true);
     try {
       const result = await request("/billing/checkout", {
-        method: "POST", body: JSON.stringify({ plan, email: billingEmail.trim() }),
+        method: "POST", body: JSON.stringify({ plan, email: billingEmail.trim(), organizationId: localStorage.getItem("socialops.organization") || undefined }),
       });
       if (!result.url) throw new Error("Stripe did not return a checkout URL.");
       window.location.assign(result.url);
@@ -373,7 +373,7 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
                   name: "Starter",
                   price: "$0",
                   desc: "For solo founders and creators testing AI workflows.",
-                  perks: ["1 workspace & brand profile", "Content Studio & approval queue", "Multi-provider AI Agents & automations"],
+                  perks: ["1 workspace & brand profile", "10 Agent Actions each month", "Content Studio & approval queue", "Human-reviewed AI workflows"],
                   cta: "Start free",
                   href: "/app",
                 },
@@ -381,15 +381,23 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
                   name: "Growth",
                   price: "$49/mo",
                   desc: "For lean marketing teams shipping daily across channels.",
-                  perks: ["Unlimited drafts & automation rules", "Unified Inbox & Analytics snapshots", "Competitor Research & tracking"],
+                  perks: ["500 Agent Actions each month", "Cross-platform content repurposing", "Brand Brain & governance reviews", "Inbox triage and calendar intelligence"],
                   cta: "Create workspace",
                   href: "/app",
                 },
                 {
-                  name: "Agency & Custom",
-                  price: "Custom",
-                  desc: "For agencies managing multiple client workspaces.",
-                  perks: ["Multi-workspace setup support", "Custom publishing integrations", "Dedicated onboarding"],
+                  name: "Agency",
+                  price: "$149/mo",
+                  desc: "For agencies coordinating multiple client brands and approvals.",
+                  perks: ["2,500 pooled Agent Actions / month", "Multi-brand client workspaces", "External client approval links", "Governance and workflow controls"],
+                  cta: "Talk to sales",
+                  href: "/contact",
+                },
+                {
+                  name: "Scale",
+                  price: "$299+/mo",
+                  desc: "For high-volume teams with advanced operational needs.",
+                  perks: ["10,000 pooled Agent Actions / month", "Multi-team governance", "Priority workflow support", "Usage add-ons available"],
                   cta: "Talk to sales",
                   href: "/contact",
                 },
@@ -405,9 +413,9 @@ function PublicSite({ pathname, navigate, hasWorkspace }) {
                       ))}
                     </ul>
                   </div>
-                  {tier.name === "Growth" ? (
-                    <button type="button" className="primary full" disabled={billingBusy} onClick={() => startCheckout("growth")}>
-                      {billingBusy ? "Connecting to Stripe…" : "Subscribe to Growth"}
+                  {["Growth", "Agency", "Scale"].includes(tier.name) ? (
+                    <button type="button" className="primary full" disabled={billingBusy} onClick={() => startCheckout(tier.name.toLowerCase())}>
+                      {billingBusy ? "Connecting to Stripe…" : `Subscribe to ${tier.name}`}
                     </button>
                   ) : (
                     <a href={tier.href} onClick={(e) => { e.preventDefault(); navigate(tier.href); }} className="primary full">
@@ -658,6 +666,13 @@ function App({ onBackToSite }) {
   const [agentRole, setAgentRole] = useState("Content Strategist");
   const [agentProvider, setAgentProvider] = useState("gemini");
   const [agentTask, setAgentTask] = useState("");
+  const [repurposeForm, setRepurposeForm] = useState({ source: "", sourceType: "brief", platforms: ["LINKEDIN", "INSTAGRAM", "X"], objective: "Build awareness and qualified engagement" });
+  const [repurposeBusy, setRepurposeBusy] = useState(false);
+  const [agentUsage, setAgentUsage] = useState({ totalUnits: 0, byAction: [] });
+  const [triageResults, setTriageResults] = useState({});
+  const [trendSignals, setTrendSignals] = useState("");
+  const [strategicResult, setStrategicResult] = useState("");
+  const [strategicBusy, setStrategicBusy] = useState(false);
 
   // Inbox state
   const [inboxFilter, setInboxFilter] = useState("ALL");
@@ -770,6 +785,11 @@ function App({ onBackToSite }) {
 
   useEffect(() => {
     if (!workspaceId) return;
+    request(`/workspaces/${workspaceId}/agent-usage`).then(setAgentUsage).catch(() => {});
+  }, [workspaceId, data.runs.length]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
     request(`/workspaces/${workspaceId}/brand`)
       .then((value) => setBrand(value || { voice: "", audience: "", guidelines: "" }))
       .catch(() => { });
@@ -785,6 +805,7 @@ function App({ onBackToSite }) {
         body: JSON.stringify({ organizationName, workspaceName }),
       });
       localStorage.setItem("socialops.workspace", result.workspace.id);
+      localStorage.setItem("socialops.organization", result.organizationId);
       setWorkspaceId(result.workspace.id);
       setWorkspaceSettings((prev) => ({ ...prev, organizationName, workspaceName }));
       flash("Your SocialOps workspace is ready.");
@@ -890,6 +911,55 @@ function App({ onBackToSite }) {
     } catch (e) {
       setError(e.message);
     }
+  }
+
+  async function runRepurpose(e) {
+    e.preventDefault();
+    if (!repurposeForm.source.trim() || !repurposeForm.platforms.length) return;
+    setRepurposeBusy(true);
+    try {
+      const result = await request(`/workspaces/${workspaceId}/agents/repurpose`, { method: "POST", body: JSON.stringify(repurposeForm) });
+      flash(`${result.drafts.length} platform-native drafts created and saved for review.`);
+      setRepurposeForm({ ...repurposeForm, source: "" });
+      await load();
+    } catch (err) { setError(err.message); }
+    finally { setRepurposeBusy(false); }
+  }
+
+  async function runGovernance(content) {
+    try {
+      const result = await request(`/workspaces/${workspaceId}/agents/governance`, { method: "POST", body: JSON.stringify({ contentId: content.id }) });
+      window.alert(`Governance review\n\n${result.result}`);
+      await load();
+    } catch (err) { setError(err.message); }
+  }
+
+  async function triageInboxItem(item) {
+    try {
+      const result = await request(`/workspaces/${workspaceId}/agents/triage-inbox`, { method: "POST", body: JSON.stringify({ interactionId: item.id }) });
+      setTriageResults(prev => ({ ...prev, [item.id]: result.result }));
+      await load();
+    } catch (err) { setError(err.message); }
+  }
+
+  async function runStrategicAgent(kind) {
+    setStrategicBusy(true); setStrategicResult("");
+    try {
+      const path = kind === "calendar" ? "optimize-calendar" : "trend-crisis";
+      const body = kind === "calendar" ? { lookbackDays: 30 } : { signals: trendSignals, mode: "BOTH" };
+      const result = await request(`/workspaces/${workspaceId}/agents/${path}`, { method: "POST", body: JSON.stringify(body) });
+      setStrategicResult(result.result || "Completed.");
+      await load();
+    } catch (err) { setError(err.message); }
+    finally { setStrategicBusy(false); }
+  }
+
+  async function shareApproval(id) {
+    try {
+      const result = await request(`/approvals/${id}/share`, { method: "POST", body: JSON.stringify({}) });
+      await navigator.clipboard?.writeText(result.url);
+      flash("Client approval link copied. It expires in 7 days.");
+    } catch (err) { setError(err.message); }
   }
 
   async function submitAgent(event) {
@@ -1467,6 +1537,7 @@ function App({ onBackToSite }) {
                 </section>
                 <div className="form-actions">
                   {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => editContent(selectedContent)}>Edit content</button>}
+                  {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => runGovernance(selectedContent)}><ShieldCheck size={15} /> Run brand check</button>}
                   {selectedContent.status === "DRAFT" && <button type="button" className="primary" onClick={() => { requestApproval(selectedContent.id); setSelectedContent(null); }}>Submit for approval</button>}
                   {selectedContent.status === "APPROVED" && <button type="button" className="primary" onClick={() => publishNow(selectedContent)}>Publish now</button>}
                 </div>
@@ -1656,6 +1727,22 @@ function App({ onBackToSite }) {
 
         {page === "AI Agents" && (
           <div className="agent-workspace">
+            <article className="panel agent-composer agentic-engine-panel">
+              <div className="panel-head"><div><h3><Bot size={19} /> Autonomous Operations Engine</h3><p>Turn one source asset into a coordinated, brand-aware multi-channel campaign.</p></div><Gauge size={20} /></div>
+              <div className="agentic-metrics"><div><b>{agentUsage.totalUnits || 0}</b><small>Agent actions this month</small></div><div><b>{data.content.length}</b><small>Content assets</small></div><div><b>{data.approvals.length}</b><small>Awaiting approval</small></div><div><b>{accountList.filter(a => a.isActive).length}</b><small>Profiles registered</small></div></div>
+              <form className="agent-form" onSubmit={runRepurpose}>
+                <label>Source asset<textarea rows="5" required minLength="20" maxLength="12000" value={repurposeForm.source} onChange={e => setRepurposeForm({ ...repurposeForm, source: e.target.value })} placeholder="Paste a blog post, podcast transcript, video notes, voice-note transcript or campaign brief…" /></label>
+                <div className="form-grid"><label>Source type<select value={repurposeForm.sourceType} onChange={e => setRepurposeForm({ ...repurposeForm, sourceType: e.target.value })}><option value="brief">Campaign brief</option><option value="article">Article / blog</option><option value="podcast">Podcast transcript</option><option value="video">Video transcript</option><option value="voice-note">Voice note transcript</option><option value="url">URL context (paste extracted text)</option></select></label><label>Campaign objective<input value={repurposeForm.objective} onChange={e => setRepurposeForm({ ...repurposeForm, objective: e.target.value })} /></label></div>
+                <div><b className="field-label">Publish destinations</b><div className="agent-platforms">{platforms.map(platform => <label key={platform}><input type="checkbox" checked={repurposeForm.platforms.includes(platform)} onChange={e => setRepurposeForm(f => ({ ...f, platforms: e.target.checked ? [...f.platforms, platform] : f.platforms.filter(p => p !== platform) }))} />{prettyPlatform(platform)}</label>)}</div></div>
+                <div className="agent-form-footer"><small className="muted">Creates native drafts with distinct hooks, structure, CTAs and creative direction. Every draft requires review before publishing.</small><button type="submit" className="primary" disabled={repurposeBusy || !repurposeForm.source.trim() || !repurposeForm.platforms.length}>{repurposeBusy ? <LoaderCircle className="spin" size={16} /> : <Sparkles size={16} />}{repurposeBusy ? "Repurposing…" : "Run repurposing engine"}</button></div>
+              </form>
+            </article>
+            <article className="panel"><div className="panel-head"><div><h3><ScanSearch size={18} /> Inbox intent triage</h3><p>Detect buying signals and draft brand-aware replies. Nothing is sent automatically.</p></div><MessageSquare size={19} /></div>
+              {inboxList.filter(i => !i.isRead).slice(0, 6).map(item => <div className="list-row" key={item.id}><div className="row-main"><b>{item.author} · {prettyPlatform(item.platform)}</b><small>{item.message}</small>{triageResults[item.id] && <pre className="triage-result">{triageResults[item.id]}</pre>}</div><button className="secondary small" type="button" onClick={() => triageInboxItem(item)}>Triage with AI</button></div>)}
+              {!inboxList.some(i => !i.isRead) && <p className="muted-note">New comments and DMs will appear here when a supported platform webhook is connected.</p>}
+            </article>
+            <article className="panel agent-composer"><div className="panel-head"><div><h3><Activity size={18} /> Self-optimizing calendar agent</h3><p>Analyze available performance snapshots and scheduled posts to recommend measurable experiments.</p></div><CalendarDays size={19} /></div><button type="button" className="primary" disabled={strategicBusy} onClick={() => runStrategicAgent("calendar")}>{strategicBusy ? "Analyzing…" : "Analyze my calendar"}</button></article>
+            <article className="panel agent-composer"><div className="panel-head"><div><h3><AlertCircle size={18} /> Trend & crisis intervention</h3><p>Review emerging trends, customer feedback or reputation signals. SocialOps will recommend actions, not auto-publish or reply.</p></div><ScanSearch size={19} /></div><label>Signals / observations<textarea rows="4" minLength="10" value={trendSignals} onChange={e => setTrendSignals(e.target.value)} placeholder="Paste customer feedback, a trend observation, campaign context or a developing issue…" /></label><button type="button" className="primary" disabled={strategicBusy || trendSignals.trim().length < 10} onClick={() => runStrategicAgent("trend")}>{strategicBusy ? "Reviewing…" : "Run trend & risk scan"}</button>{strategicResult && <pre className="triage-result strategic-result">{strategicResult}</pre>}</article>
             <article className="panel agent-composer growth-launch-panel">
               <div className="panel-head">
                 <div>
@@ -2188,6 +2275,7 @@ function App({ onBackToSite }) {
                     <small className="approval-content-preview">{approval.content?.body || "No caption available"}</small>
                     <small>Submitted {approval.createdAt ? new Date(approval.createdAt).toLocaleString() : ""}</small>
                   </div>
+                  <button type="button" className="secondary small" onClick={() => shareApproval(approval.id)}><Share2 size={13} /> Client link</button>
                   <button type="button" className="secondary small" onClick={() => approvalDecision(approval.id, "REJECTED")}>Reject</button>
                   <button type="button" className="primary small" onClick={() => approvalDecision(approval.id, "APPROVED")}>Approve</button>
                 </div>
@@ -2526,10 +2614,29 @@ function Checklist({ rows }) {
   );
 }
 
+function PublicApprovalReview({ token }) {
+  const [review, setReview] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [decision, setDecision] = useState("");
+  useEffect(() => { request(`/public/reviews/${encodeURIComponent(token)}`).then(setReview).catch(e => setError(e.message)); }, [token]);
+  async function decide(value) {
+    setBusy(true); setError("");
+    try { await request(`/public/reviews/${encodeURIComponent(token)}/decision`, { method: "POST", body: JSON.stringify({ decision: value, note }) }); setDecision(value); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <main className="public-review-shell"><section className="panel public-review-card"><div className="eyebrow">SOCIALOPS CLIENT REVIEW</div><h1>Review campaign content</h1>{error && <p className="billing-error" role="alert">{error}</p>}{decision ? <div className="callout"><CheckCircle2 /><div><b>Decision recorded: {decision.toLowerCase()}</b><p>The workspace owner has been notified through the approval record.</p></div></div> : review ? <><div className="pill">{prettyPlatform(review.content.platform || "MULTI-CHANNEL")}</div><h2>{review.content.title}</h2><div className="public-review-copy">{review.content.body}</div><label>Feedback (optional)<textarea rows="3" value={note} onChange={e => setNote(e.target.value)} /></label><div className="heading-actions"><button className="secondary" disabled={busy} onClick={() => decide("REJECTED")}>Request changes</button><button className="primary" disabled={busy} onClick={() => decide("APPROVED")}>{busy ? "Submitting…" : "Approve content"}</button></div><small className="muted-note">This secure review link expires automatically and can only be used once.</small></> : <p>Loading review…</p>}</section></main>;
+}
+
 function RouterRoot() {
   const [pathname, navigate] = usePathname();
   const hasWorkspace = Boolean(localStorage.getItem("socialops.workspace"));
 
+  if (pathname.startsWith("/review/")) {
+    return <PublicApprovalReview token={decodeURIComponent(pathname.slice("/review/".length))} />;
+  }
   if (pathname === "/app" || pathname.startsWith("/app/")) {
     return <App onBackToSite={() => navigate("/")} />;
   }

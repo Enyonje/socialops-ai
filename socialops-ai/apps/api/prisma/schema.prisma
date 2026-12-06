@@ -75,6 +75,7 @@ model Workspace {
   brandProfile       BrandProfile?
   automationRules    AutomationRule[]
   competitorProfiles CompetitorProfile[]
+  agentUsage        AgentActionUsage[]
 
   @@schema("socialops")
 }
@@ -142,6 +143,8 @@ model Approval {
   note        String?
   createdAt   DateTime       @default(now())
   decidedAt   DateTime?
+  publicToken String?        @unique
+  expiresAt   DateTime?
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   content     ContentItem    @relation(fields: [contentId], references: [id], onDelete: Cascade)
 
@@ -261,5 +264,20 @@ model ContactInquiry {
 
   @@index([createdAt])
   @@index([email])
+  @@schema("socialops")
+}
+
+
+model AgentActionUsage {
+  id          String    @id @default(cuid())
+  workspaceId String
+  action      String
+  units       Int       @default(1)
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([action, createdAt])
   @@schema("socialops")
 }

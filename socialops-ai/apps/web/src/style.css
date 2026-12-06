@@ -2318,3 +2318,22 @@ button.platform-card:hover,
 .billing-success-card p { color:#6e7a90; font-size:14px; line-height:1.8; }
 .billing-success-card .primary { margin-top:14px; text-decoration:none; }
 .billing-success-card small { display:block; margin-top:18px; color:#9099aa; font-size:11px; }
+
+
+/* Agentic operations and external client approval */
+.agentic-engine-panel { border-color: rgba(115, 103, 240, .34); background: linear-gradient(135deg, rgba(92, 78, 210, .10), rgba(22, 30, 56, .88)); }
+.agentic-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0 22px; }
+.agentic-metrics > div { display:flex; flex-direction:column; gap:5px; padding:14px; border:1px solid var(--line,rgba(255,255,255,.1)); border-radius:13px; background:rgba(255,255,255,.035); }
+.agentic-metrics b { font-size:24px; }
+.agentic-metrics small,.muted-note { color:var(--muted,#9ca8c5); font-size:12px; }
+.agent-platforms { display:flex; flex-wrap:wrap; gap:9px; margin-top:10px; }
+.agent-platforms label { display:flex; align-items:center; gap:7px; padding:8px 10px; border:1px solid var(--line,rgba(255,255,255,.12)); border-radius:9px; font-size:12px; }
+.agent-platforms input { accent-color:#8b7cff; }
+.field-label { display:block; font-size:13px; margin-top:8px; }
+.triage-result { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:10px; background:rgba(110,100,240,.09); color:inherit; font:12px/1.55 inherit; max-width:680px; }
+.public-review-shell { min-height:100vh; display:grid; place-items:center; padding:28px; background:radial-gradient(circle at 15% 10%,rgba(105,90,240,.2),transparent 40%),#10162b; color:#f5f6ff; }
+.public-review-card { width:min(760px,100%); padding:clamp(22px,5vw,44px); }
+.public-review-card h1 { font-size:clamp(28px,5vw,42px); margin:12px 0 22px; }
+.public-review-copy { white-space:pre-wrap; line-height:1.75; padding:20px; margin:18px 0; border:1px solid rgba(255,255,255,.12); border-radius:12px; background:rgba(255,255,255,.035); }
+.public-review-card label { display:grid; gap:8px; margin:18px 0; }
+@media(max-width:720px){.agentic-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.public-review-shell{padding:14px;}}

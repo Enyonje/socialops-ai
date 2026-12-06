@@ -72,3 +72,16 @@ npm run dev:web
 ```
 
 Set the API environment variables in the API environment file, including `DATABASE_URL`, `WEB_ORIGIN`, and the provider keys you actually configure. Do not commit secrets.
+
+
+## Agentic operations release (2026-12-06)
+
+- Added persisted Agent Action usage ledger and monthly tier quotas (Free/Growth/Agency/Scale).
+- Added source-to-multi-platform repurposing endpoint and workspace UI.
+- Added brand governance review, inbox intent triage, calendar optimization and trend/crisis analysis endpoints.
+- Added single-use, seven-day external client approval links and public review page.
+- Added Stripe Scale plan support and organization metadata at checkout.
+- Updated SEO metadata, sitemap/robots rules and private-route noindex headers.
+- Added API environment template and deployment/runbook documentation.
+
+Validation: API JavaScript syntax checks passed; App.jsx JSX transpilation parse passed. Full npm install/build and Prisma schema validation could not be completed in this environment because dependency installation timed out. Database migration, Stripe webhook, live AI provider, OAuth, and production workflow tests remain required.

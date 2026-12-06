@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { randomBytes } from "node:crypto";
 import { prisma } from "./db.js";
 import { providers } from "./providers.js";
 import { listPublishingAdapters } from "./publishing/adapters.js";
@@ -300,6 +301,19 @@ async function repairGrowthPlanJson(raw, providerOrder) {
         }
     }
     throw new Error("The AI provider returned malformed JSON and automatic repair failed. Please retry the growth launch.");
+}
+
+async function checkAgentQuota(workspaceId) {
+    const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { organizationId: true } });
+    if (!workspace) return { allowed: false, limit: 0, used: 0, plan: "none", reason: "Workspace not found." };
+    const active = await prisma.billingSubscription.findFirst({ where: { organizationId: workspace.organizationId, status: { in: ["active", "trialing"] } }, orderBy: { createdAt: "desc" } });
+    const limits = { free: 10, growth: 500, agency: 2500, scale: 10000 };
+    const plan = active ? (limits[active.plan] ? active.plan : "growth") : "free";
+    const limit = limits[plan];
+    const since = new Date(); since.setUTCDate(1); since.setUTCHours(0,0,0,0);
+    const used = await prisma.agentActionUsage.aggregate({ where: { workspaceId, createdAt: { gte: since } }, _sum: { units: true } });
+    const count = used._sum.units || 0;
+    return { allowed: count < limit, limit, used: count, plan, reason: count >= limit ? `Monthly Agent Action limit reached (${limit}). Upgrade or add an action pack to continue.` : null };
 }
 
 export async function routes(app) {
@@ -686,6 +700,8 @@ export async function routes(app) {
             posts: z.coerce.number().int().min(3).max(14).default(7),
         }).parse(req.body);
         const workspaceId = req.params.wid;
+        const quota = await checkAgentQuota(workspaceId);
+        if (!quota.allowed || quota.used + x.posts > quota.limit) return rep.code(402).send({ error: quota.reason || `This growth sprint needs ${x.posts} actions but only ${Math.max(0, quota.limit - quota.used)} remain this month.`, usage: quota });
         const [accounts, brand] = await Promise.all([
             prisma.socialAccount.findMany({ where: { workspaceId, isActive: true }, select: { platform: true, accountName: true } }),
             prisma.brandProfile.findUnique({ where: { workspaceId } }),
@@ -737,6 +753,7 @@ export async function routes(app) {
             }
             const result = JSON.stringify({ strategy: plan.strategy || "", brandPositioning: plan.brandPositioning || "", visualIdentity: plan.visualIdentity || "", weeklyActions: plan.weeklyActions || [], generatedDrafts: created.length, note: "Drafts saved for review. Connect each platform through its official authorization flow before enabling automatic publishing." }, null, 2);
             await prisma.agentRun.update({ where: { id: run.id }, data: { status: "COMPLETED", result } });
+            await prisma.agentActionUsage.create({ data: { workspaceId, action: "GROWTH_SPRINT", units: created.length, metadata: { requestedPosts: x.posts } } });
             return rep.code(201).send({ runId: run.id, plan: { ...plan, generatedDrafts: created.length }, drafts: created });
         } catch (error) {
             await prisma.agentRun.update({ where: { id: run.id }, data: { status: "FAILED", result: error.message || "Growth plan failed." } });
@@ -751,6 +768,8 @@ export async function routes(app) {
             provider: z.enum(["gemini", "groq", "openai", "deepseek"]).optional(),
         }).parse(req.body);
         const workspaceId = req.params.wid;
+        const quota = await checkAgentQuota(workspaceId);
+        if (!quota.allowed) return rep.code(402).send({ error: quota.reason, usage: quota });
         const run = await prisma.agentRun.create({
             data: { workspaceId, agent: x.agent, task: x.task, status: "RUNNING", result: "Running agent task..." },
         });
@@ -764,6 +783,7 @@ export async function routes(app) {
             where: { id: run.id },
             data: { status: outcome.status, result: outcome.result },
         });
+        if (outcome.status === "COMPLETED") await prisma.agentActionUsage.create({ data: { workspaceId, action: "CUSTOM_AGENT_RUN", units: 1, metadata: { agent: x.agent } } });
         return rep.code(outcome.status === "COMPLETED" ? 201 : 502).send(updated);
     });
 
@@ -923,4 +943,146 @@ export async function routes(app) {
         await prisma.automationRule.delete({ where: { id: existing.id } });
         return { deleted: true };
     });
+    // Agentic end-to-end operations: repurpose one source into native channel drafts.
+    app.post("/api/v1/workspaces/:wid/agents/repurpose", async (req, rep) => {
+        const x = z.object({
+            source: z.string().trim().min(20).max(12000),
+            sourceType: z.enum(["article", "podcast", "video", "voice-note", "brief", "url"]).default("brief"),
+            platforms: z.array(z.enum(platforms)).min(1).max(8),
+            objective: z.string().max(1000).optional().default("Build awareness and qualified engagement"),
+        }).parse(req.body || {});
+        const workspaceId = req.params.wid;
+        const quota = await checkAgentQuota(workspaceId);
+        if (!quota.allowed) return rep.code(402).send({ error: quota.reason, usage: quota });
+        const brand = await prisma.brandProfile.findUnique({ where: { workspaceId } });
+        const connected = await prisma.socialAccount.findMany({ where: { workspaceId, isActive: true }, select: { platform: true } });
+        const selected = [...new Set(x.platforms)];
+        const prompt = `Repurpose the source into platform-native social content. Do not merely shorten or copy-paste. Respect each platform's format, audience norms, hook, structure, CTA and appropriate length.\nReturn ONLY JSON: {"strategy":"...","posts":[{"platform":"LINKEDIN","title":"...","caption":"...","hashtags":["#..."],"callToAction":"...","visualDirection":"...","videoScript":"..."}]}.\nBrand voice: ${brand?.voice || "clear, useful, human"}\nAudience: ${brand?.audience || "the target customers described in the source"}\nBrand rules: ${brand?.guidelines || "Avoid generic claims and unsupported statistics."}\nObjective: ${x.objective}\nSource type: ${x.sourceType}\nPlatforms: ${selected.join(", ")}\nSOURCE:\n${x.source}`;
+        const providerOrder = resolveProviderOrder();
+        let raw = null;
+        for (const candidate of providerOrder) { try { raw = await callProvider(candidate, "You are SocialOps' senior cross-platform content strategist. Produce useful, original, brand-safe work.", prompt); if (raw) break; } catch (e) { req.log.warn({ provider: candidate, message: e.message }, "Repurpose provider failed"); } }
+        if (!raw) return rep.code(503).send({ error: "No AI provider is available. Configure at least one supported provider key." });
+        let plan;
+        try { plan = parseGrowthPlan(raw); } catch { return rep.code(502).send({ error: "The AI provider did not return valid structured content. Please retry." }); }
+        const posts = Array.isArray(plan.posts) ? plan.posts : [];
+        if (!posts.length) return rep.code(502).send({ error: "The AI provider returned no channel drafts." });
+        const created = [];
+        for (const [index, post] of posts.entries()) {
+            const normalized = normalizeGrowthPost(post, selected, index);
+            const body = [normalized.caption, normalized.hashtags.join(" "), normalized.callToAction, normalized.visualDirection ? `Visual direction: ${normalized.visualDirection}` : "", post.videoScript ? `Video script:\n${post.videoScript}` : ""].filter(Boolean).join("\n\n");
+            if (!body.trim()) continue;
+            created.push(await prisma.contentItem.create({ data: { workspaceId, platform: normalized.platform, title: normalized.title, body, status: "DRAFT" } }));
+        }
+        await prisma.agentRun.create({ data: { workspaceId, agent: "Autonomous Repurposing Agent", task: `Repurpose ${x.sourceType} for ${selected.join(", ")}`, status: "COMPLETED", result: JSON.stringify({ strategy: plan.strategy || "", draftsCreated: created.length, platforms: selected, connectedPlatforms: connected.map(a => a.platform), note: "Drafts are saved for review. Publishing requires an approved official platform integration." }) } });
+        await prisma.agentActionUsage.create({ data: { workspaceId, action: "CONTENT_REPURPOSE", units: created.length, metadata: { sourceType: x.sourceType, platforms: selected } } });
+        return rep.code(201).send({ strategy: plan.strategy || "", drafts: created, connectedPlatforms: connected.map(a => a.platform), approvalRequired: true });
+    });
+
+    // Governance checks are advisory; they never silently publish or rewrite approved content.
+    app.post("/api/v1/workspaces/:wid/agents/governance", async (req, rep) => {
+        const x = z.object({ contentId: z.string().optional(), title: z.string().max(240).optional(), body: z.string().min(1).max(12000).optional() }).refine(v => v.contentId || v.body, "Provide contentId or body").parse(req.body || {});
+        const quota = await checkAgentQuota(req.params.wid);
+        if (!quota.allowed) return rep.code(402).send({ error: quota.reason, usage: quota });
+        const content = x.contentId ? await prisma.contentItem.findFirst({ where: { id: x.contentId, workspaceId: req.params.wid } }) : null;
+        if (x.contentId && !content) return rep.code(404).send({ error: "Content not found in this workspace." });
+        const brand = await prisma.brandProfile.findUnique({ where: { workspaceId: req.params.wid } });
+        const body = x.body || content.body;
+        const prompt = `Review this social post against the brand rules and common platform safety/compliance concerns. Identify unsupported factual claims, prohibited wording, privacy risks, misleading offers, tone mismatch and accessibility issues. Return ONLY JSON: {"score":0,"decision":"PASS|REVIEW|BLOCK","issues":[{"severity":"LOW|MEDIUM|HIGH","issue":"...","suggestion":"..."}],"improvedDraft":"..."}. Do not invent legal requirements. Brand voice: ${brand?.voice || ""}. Audience: ${brand?.audience || ""}. Rules: ${brand?.guidelines || ""}. Title: ${x.title || content?.title || ""}. Post: ${body}`;
+        const outcome = await runAgentTask({ workspaceId: req.params.wid, agent: "Brand Governance Agent", task: prompt });
+        if (outcome.status !== "COMPLETED") return rep.code(503).send({ error: outcome.result });
+        await prisma.agentRun.create({ data: { workspaceId: req.params.wid, agent: "Brand Governance Agent", task: `Governance review: ${x.title || content?.title || "post"}`, status: "COMPLETED", result: outcome.result } });
+        await prisma.agentActionUsage.create({ data: { workspaceId: req.params.wid, action: "GOVERNANCE_REVIEW", units: 1, metadata: { contentId: content?.id || null } } });
+        return { result: outcome.result, contentId: content?.id || null };
+    });
+
+    // Inbox intent triage produces recommended actions, never sends unsolicited replies.
+    app.post("/api/v1/workspaces/:wid/agents/triage-inbox", async (req, rep) => {
+        const x = z.object({ interactionId: z.string().optional(), message: z.string().max(5000).optional(), author: z.string().max(160).optional(), platform: z.enum(platforms).optional() }).refine(v => v.interactionId || v.message, "Provide interactionId or message").parse(req.body || {});
+        const quota = await checkAgentQuota(req.params.wid);
+        if (!quota.allowed) return rep.code(402).send({ error: quota.reason, usage: quota });
+        const item = x.interactionId ? await prisma.socialInteraction.findFirst({ where: { id: x.interactionId, workspaceId: req.params.wid } }) : null;
+        if (x.interactionId && !item) return rep.code(404).send({ error: "Inbox item not found." });
+        const message = x.message || item.message;
+        const brand = await prisma.brandProfile.findUnique({ where: { workspaceId: req.params.wid } });
+        const prompt = `Classify this social message. Detect buyer intent, urgency, spam, support request, partnership, complaint or general engagement. Draft a concise brand-voice reply, but DO NOT send it. Return ONLY JSON: {"category":"BUYING_INTENT|SUPPORT|COMPLAINT|SPAM|PARTNERSHIP|GENERAL","intentScore":0,"priority":"LOW|NORMAL|HIGH|URGENT","reason":"...","suggestedReply":"...","recommendedAction":"...","needsHuman":true}. Brand voice: ${brand?.voice || "friendly and helpful"}. Guidelines: ${brand?.guidelines || "Do not promise unverified outcomes or prices."}. Platform: ${x.platform || item?.platform || "unknown"}. Author: ${x.author || item?.author || "unknown"}. Message: ${message}`;
+        const outcome = await runAgentTask({ workspaceId: req.params.wid, agent: "Revenue & Inbox Triage Agent", task: prompt });
+        if (outcome.status !== "COMPLETED") return rep.code(503).send({ error: outcome.result });
+        await prisma.agentRun.create({ data: { workspaceId: req.params.wid, agent: "Revenue & Inbox Triage Agent", task: `Triage inbox message from ${x.author || item?.author || "unknown"}`, status: "COMPLETED", result: outcome.result } });
+        await prisma.agentActionUsage.create({ data: { workspaceId: req.params.wid, action: "INBOX_TRIAGE", units: 1, metadata: { interactionId: item?.id || null } } });
+        if (item) await prisma.socialInteraction.update({ where: { id: item.id }, data: { isRead: true } });
+        return { interactionId: item?.id || null, result: outcome.result, sent: false, humanApprovalRequired: true };
+    });
+
+    app.get("/api/v1/workspaces/:wid/agent-usage", async (req) => {
+        const since = new Date(); since.setUTCDate(1); since.setUTCHours(0,0,0,0);
+        const [rows, total] = await Promise.all([
+            prisma.agentActionUsage.groupBy({ by: ["action"], where: { workspaceId: req.params.wid, createdAt: { gte: since } }, _sum: { units: true }, _count: { _all: true } }),
+            prisma.agentActionUsage.aggregate({ where: { workspaceId: req.params.wid, createdAt: { gte: since } }, _sum: { units: true } }),
+        ]);
+        return { periodStart: since, totalUnits: total._sum.units || 0, byAction: rows.map(r => ({ action: r.action, units: r._sum.units || 0, runs: r._count._all })) };
+    });
+
+    // Client approval links: token is random, expires, and can only decide its own approval.
+    app.post("/api/v1/approvals/:id/share", async (req, rep) => {
+        const approval = await prisma.approval.findUnique({ where: { id: req.params.id } });
+        if (!approval || approval.status !== "PENDING") return rep.code(404).send({ error: "Pending approval not found." });
+        const token = randomBytes(32).toString("hex");
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        await prisma.approval.update({ where: { id: approval.id }, data: { publicToken: token, expiresAt } });
+        const base = (process.env.APP_URL || process.env.WEB_ORIGIN?.split(",")[0] || "https://socialops.nexusthecore.com").replace(/\/$/, "");
+        return { url: `${base}/review/${token}`, expiresAt };
+    });
+    app.get("/api/v1/public/reviews/:token", async (req, rep) => {
+        const approval = await prisma.approval.findFirst({ where: { publicToken: req.params.token, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, include: { content: { select: { title: true, body: true, platform: true, visualSvg: true } } } });
+        if (!approval) return rep.code(404).send({ error: "This approval link is invalid, expired or already used." });
+        return { id: approval.id, content: approval.content, expiresAt: approval.expiresAt };
+    });
+    app.post("/api/v1/public/reviews/:token/decision", async (req, rep) => {
+        const x = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), note: z.string().max(2000).optional() }).parse(req.body || {});
+        const approval = await prisma.approval.findFirst({ where: { publicToken: req.params.token, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } });
+        if (!approval) return rep.code(404).send({ error: "This approval link is invalid, expired or already used." });
+        await prisma.$transaction([
+            prisma.approval.update({ where: { id: approval.id }, data: { status: x.decision, note: x.note, decidedAt: new Date(), publicToken: null } }),
+            prisma.contentItem.update({ where: { id: approval.contentId }, data: { status: x.decision === "APPROVED" ? "APPROVED" : "DRAFT" } }),
+        ]);
+        return { decided: true, decision: x.decision };
+    });
+
+
+    // Calendar optimization uses recorded metrics and queue context; changes are suggestions until approved.
+    app.post("/api/v1/workspaces/:wid/agents/optimize-calendar", async (req, rep) => {
+        const x = z.object({ lookbackDays: z.coerce.number().int().min(7).max(90).default(30) }).parse(req.body || {});
+        const quota = await checkAgentQuota(req.params.wid);
+        if (!quota.allowed) return rep.code(402).send({ error: quota.reason, usage: quota });
+        const since = new Date(Date.now() - x.lookbackDays * 86400000);
+        const [metrics, queued, brand] = await Promise.all([
+            prisma.analyticsSnapshot.findMany({ where: { workspaceId: req.params.wid, capturedAt: { gte: since } }, orderBy: { capturedAt: "desc" }, take: 250 }),
+            prisma.publication.findMany({ where: { workspaceId: req.params.wid, status: "QUEUED" }, include: { contentItem: true, socialAccount: { select: { platform: true, accountName: true } } }, orderBy: { scheduledAt: "asc" }, take: 100 }),
+            prisma.brandProfile.findUnique({ where: { workspaceId: req.params.wid } }),
+        ]);
+        const prompt = `Act as a social media calendar optimization agent. Analyze the supplied performance snapshots and scheduled queue. Identify winning themes, weak patterns, gaps, cadence and practical experiments. Return JSON: {"summary":"...","experiments":[{"hypothesis":"...","action":"...","measurement":"...","priority":"HIGH|MEDIUM|LOW"}],"queueRisks":["..."],"recommendedCadence":"..."}. Do not claim causal certainty from small samples. Do not change or publish anything. Brand: ${brand?.voice || ""}. Metrics: ${JSON.stringify(metrics.map(m => ({ platform:m.platform, metric:m.metric, value:m.value, capturedAt:m.capturedAt })))}. Queue: ${JSON.stringify(queued.map(q => ({ platform:q.socialAccount?.platform, account:q.socialAccount?.accountName, title:q.contentItem?.title, scheduledAt:q.scheduledAt })))}.`;
+        const outcome = await runAgentTask({ workspaceId: req.params.wid, agent: "Self-Optimizing Calendar Agent", task: prompt });
+        if (outcome.status !== "COMPLETED") return rep.code(503).send({ error: outcome.result });
+        await prisma.agentRun.create({ data: { workspaceId: req.params.wid, agent: "Self-Optimizing Calendar Agent", task: `Optimize publishing calendar using ${x.lookbackDays} days of available data`, status: "COMPLETED", result: outcome.result } });
+        await prisma.agentActionUsage.create({ data: { workspaceId: req.params.wid, action: "CALENDAR_OPTIMIZATION", units: 1, metadata: { lookbackDays: x.lookbackDays, metrics: metrics.length, queued: queued.length } } });
+        return { result: outcome.result, dataCoverage: { metrics: metrics.length, queued: queued.length }, changesApplied: false };
+    });
+
+    // Trend and crisis watch accepts connected/listening signals when available, or a manual signal brief.
+    app.post("/api/v1/workspaces/:wid/agents/trend-crisis", async (req, rep) => {
+        const x = z.object({ signals: z.string().trim().min(10).max(10000), mode: z.enum(["TREND", "CRISIS", "BOTH"]).default("BOTH") }).parse(req.body || {});
+        const quota = await checkAgentQuota(req.params.wid);
+        if (!quota.allowed) return rep.code(402).send({ error: quota.reason, usage: quota });
+        const [brand, upcoming] = await Promise.all([
+            prisma.brandProfile.findUnique({ where: { workspaceId: req.params.wid } }),
+            prisma.publication.findMany({ where: { workspaceId: req.params.wid, status: "QUEUED", scheduledAt: { gte: new Date() } }, include: { contentItem: true }, take: 50 }),
+        ]);
+        const prompt = `Act as a proactive trend and reputation risk agent. Mode: ${x.mode}. Analyze only the supplied signals; clearly separate evidence from inference. Identify trend opportunities, emerging complaints, misinformation, sensitivity and whether scheduled content should be reviewed or paused by a human. Return JSON: {"signalSummary":"...","trendOpportunities":[{"idea":"...","whyNow":"...","expiryRisk":"..."}],"riskLevel":"LOW|MEDIUM|HIGH|CRITICAL","crisisFlags":[{"issue":"...","evidence":"...","recommendedResponse":"..."}],"queueReview":"...","recommendedActions":["..."],"humanApprovalRequired":true}. Never autonomously respond to a crisis or publish trend content. Brand rules: ${brand?.guidelines || ""}. Signals: ${x.signals}. Upcoming queue: ${JSON.stringify(upcoming.map(q => ({ title:q.contentItem?.title, scheduledAt:q.scheduledAt })))}.`;
+        const outcome = await runAgentTask({ workspaceId: req.params.wid, agent: "Trend & Crisis Intervention Agent", task: prompt });
+        if (outcome.status !== "COMPLETED") return rep.code(503).send({ error: outcome.result });
+        await prisma.agentRun.create({ data: { workspaceId: req.params.wid, agent: "Trend & Crisis Intervention Agent", task: `Trend and crisis review (${x.mode})`, status: "COMPLETED", result: outcome.result } });
+        await prisma.agentActionUsage.create({ data: { workspaceId: req.params.wid, action: "TREND_CRISIS_SCAN", units: 1, metadata: { mode: x.mode } } });
+        return { result: outcome.result, changesApplied: false, humanApprovalRequired: true };
+    });
+
 }

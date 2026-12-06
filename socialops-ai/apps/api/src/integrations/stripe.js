@@ -11,6 +11,7 @@ const stripeClient = () => {
 const plans = {
   growth: { env: "STRIPE_PRICE_GROWTH_MONTHLY", label: "SocialOps Growth" },
   agency: { env: "STRIPE_PRICE_AGENCY_MONTHLY", label: "SocialOps Agency" },
+  scale: { env: "STRIPE_PRICE_SCALE_MONTHLY", label: "SocialOps Scale" },
 };
 
 function appUrl() {
@@ -53,7 +54,7 @@ async function persistSubscription(subscription, emailFromCheckout) {
 export async function registerStripeRoutes(app) {
   app.post("/api/v1/billing/checkout", async (req, reply) => {
     const input = z.object({
-      plan: z.enum(["growth", "agency"]),
+      plan: z.enum(["growth", "agency", "scale"]),
       email: z.string().email(),
       organizationId: z.string().optional(),
     }).parse(req.body || {});
