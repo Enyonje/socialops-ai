@@ -312,6 +312,56 @@ export async function routes(app) {
         return { ready: true };
     });
 
+    // Capture qualified website enquiries in the database for sales follow-up.
+    app.post("/api/v1/contact", async (req, rep) => {
+        const input = z.object({
+            name: z.string().trim().min(2).max(120),
+            email: z.string().trim().email().max(254),
+            teamSize: z.string().trim().min(1).max(40),
+            message: z.string().trim().min(10).max(5000),
+            source: z.string().trim().max(80).optional().default("website"),
+            website: z.string().max(500).optional().default(""),
+        }).parse(req.body || {});
+        // Quietly accept bot honeypot submissions without storing them.
+        if (input.website) return rep.code(202).send({ received: true });
+        const inquiry = await prisma.contactInquiry.create({
+            data: {
+                name: input.name,
+                email: input.email.toLowerCase(),
+                teamSize: input.teamSize,
+                message: input.message,
+                source: input.source || "website",
+            },
+            select: { id: true, createdAt: true },
+        });
+
+        // Optional sales notification. Database capture remains successful if email is not configured.
+        if (process.env.RESEND_API_KEY && process.env.SALES_INBOX_EMAIL && process.env.RESEND_FROM_EMAIL) {
+            try {
+                const emailResponse = await fetch("https://api.resend.com/emails", {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        from: process.env.RESEND_FROM_EMAIL,
+                        to: [process.env.SALES_INBOX_EMAIL],
+                        reply_to: input.email.toLowerCase(),
+                        subject: `New SocialOps enquiry from ${input.name}`,
+                        text: `Name: ${input.name}\\nEmail: ${input.email}\\nTeam size: ${input.teamSize}\\nSource: ${input.source || "website"}\\n\\n${input.message}`,
+                    }),
+                });
+                if (!emailResponse.ok) {
+                    req.log.warn({ status: emailResponse.status }, "SocialOps enquiry notification email failed");
+                }
+            } catch (emailError) {
+                req.log.warn({ err: emailError }, "SocialOps enquiry notification email failed");
+            }
+        }
+        return rep.code(201).send({ received: true, inquiryId: inquiry.id });
+    });
+
     app.post("/api/v1/bootstrap", async (req, rep) => {
         const x = z.object({
             organizationName: z.string().min(2),

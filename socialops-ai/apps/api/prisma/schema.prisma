@@ -248,3 +248,18 @@ model BillingSubscription {
   @@index([email])
   @@schema("socialops")
 }
+
+
+model ContactInquiry {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  teamSize  String
+  message   String   @db.Text
+  source    String   @default("website")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([email])
+  @@schema("socialops")
+}

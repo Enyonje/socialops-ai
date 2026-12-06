@@ -562,18 +562,36 @@ function createBrandedPoster(item, brand = {}) {
   const footerY = height - (compact ? 72 : 105);
   const visualY = compact ? height * .73 : height * .68;
   const visualX = width * .77;
-  const visual = `<g opacity=".94" transform="translate(${visualX} ${visualY})">
-    <circle r="${compact ? 116 : 145}" fill="url(#artGlow)" opacity=".22"/>
-    <circle r="${compact ? 86 : 108}" fill="none" stroke="#ffffff" stroke-opacity=".32" stroke-width="3" stroke-dasharray="8 12"/>
-    <path d="M -95 12 C -48 -104 16 -105 92 -16 C 31 -51 -10 7 -31 83 C -48 55 -70 34 -95 12Z" fill="url(#artGlow)" opacity=".9"/>
-    <path d="M -72 57 L -14 -16 L 22 22 L 79 -65" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="79" cy="-65" r="13" fill="#fff"/><circle cx="-72" cy="57" r="9" fill="${accent2}"/>
-    <rect x="-${compact ? 120 : 150}" y="${compact ? 112 : 140}" width="${compact ? 240 : 300}" height="${compact ? 58 : 70}" rx="18" fill="#fff" fill-opacity=".13" stroke="#fff" stroke-opacity=".25"/>
-    <circle cx="-${compact ? 92 : 116}" cy="${compact ? 141 : 175}" r="9" fill="${accent2}"/><path d="M -${compact ? 70 : 88} ${compact ? 141 : 175} h ${compact ? 125 : 160}" stroke="#fff" stroke-opacity=".85" stroke-width="7" stroke-linecap="round"/>
+  const visual = `<g class="hero-art" opacity=".98" transform="translate(${visualX} ${visualY})">
+    <circle class="art-halo" r="${compact ? 145 : 178}" fill="url(#artGlow)" opacity=".16"/>
+    <circle class="orbit orbit-one" r="${compact ? 116 : 145}" fill="none" stroke="#ffffff" stroke-opacity=".42" stroke-width="3" stroke-dasharray="5 15"/>
+    <circle class="orbit orbit-two" r="${compact ? 86 : 108}" fill="none" stroke="url(#artGlow)" stroke-opacity=".8" stroke-width="5" stroke-dasharray="42 18 8 18"/>
+    <g class="float-slow"><path d="M -95 12 C -48 -104 16 -105 92 -16 C 31 -51 -10 7 -31 83 C -48 55 -70 34 -95 12Z" fill="url(#artGlow)" opacity=".9"/><path d="M -72 57 L -14 -16 L 22 22 L 79 -65" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="79" cy="-65" r="13" fill="#fff"/><circle cx="-72" cy="57" r="9" fill="${accent2}"/></g>
+    <g class="float-card"><rect x="-${compact ? 120 : 150}" y="${compact ? 112 : 140}" width="${compact ? 240 : 300}" height="${compact ? 58 : 70}" rx="18" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-opacity=".4"/><circle cx="-${compact ? 92 : 116}" cy="${compact ? 141 : 175}" r="9" fill="${accent2}"/><path d="M -${compact ? 70 : 88} ${compact ? 141 : 175} h ${compact ? 125 : 160}" stroke="#fff" stroke-opacity=".9" stroke-width="7" stroke-linecap="round"/><circle cx="${compact ? 88 : 116}" cy="${compact ? 141 : 175}" r="6" fill="#fff" opacity=".9"/></g>
+    <g class="orbit-particle"><circle cx="0" cy="-${compact ? 132 : 164}" r="${compact ? 11 : 14}" fill="#fff"/><circle cx="0" cy="-${compact ? 132 : 164}" r="${compact ? 4 : 5}" fill="${accent}"/></g>
+    <g class="sparkle sparkle-a" fill="#fff"><path d="M -145 -72 l 7 19 19 7 -19 7 -7 19 -7 -19 -19 -7 19 -7Z"/><circle cx="145" cy="30" r="7"/></g>
+    <g class="sparkle sparkle-b" fill="${accent2}"><path d="M 124 -112 l 5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5Z"/><circle cx="-125" cy="88" r="6"/></g>
   </g>`;
   const direction = String(item.visualDirection || "").slice(0, 100);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#090d1c"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient><linearGradient id="artGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent2}"/><stop offset=".55" stop-color="${accent}"/><stop offset="1" stop-color="#ffffff"/></linearGradient><pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="#fff" opacity=".13"/></pattern><filter id="blur"><feGaussianBlur stdDeviation="60"/></filter></defs>
+  <style>
+    @keyframes artFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-15px)} }
+    @keyframes orbitSpin { to{transform:rotate(360deg)} }
+    @keyframes orbitReverse { to{transform:rotate(-360deg)} }
+    @keyframes haloPulse { 0%,100%{opacity:.12;transform:scale(.94)} 50%{opacity:.27;transform:scale(1.08)} }
+    @keyframes sparklePop { 0%,100%{opacity:.35;transform:scale(.72) rotate(0)} 50%{opacity:1;transform:scale(1.15) rotate(18deg)} }
+    @keyframes particleTravel { 0%{transform:rotate(0deg)} 100%{transform:rotate(360deg)} }
+    .float-slow{animation:artFloat 5s ease-in-out infinite;transform-origin:0 0}
+    .float-card{animation:artFloat 4.2s ease-in-out infinite reverse;transform-origin:0 0}
+    .orbit-one{animation:orbitSpin 24s linear infinite;transform-origin:0 0}
+    .orbit-two{animation:orbitReverse 17s linear infinite;transform-origin:0 0}
+    .art-halo{animation:haloPulse 5s ease-in-out infinite;transform-origin:0 0}
+    .orbit-particle{animation:particleTravel 12s linear infinite;transform-origin:0 0}
+    .sparkle-a{animation:sparklePop 3.4s ease-in-out infinite;transform-origin:-145px -72px}
+    .sparkle-b{animation:sparklePop 4.1s ease-in-out infinite .8s;transform-origin:124px -112px}
+    @media(prefers-reduced-motion:reduce){.hero-art *{animation:none!important}}
+  </style>
   <rect width="100%" height="100%" fill="url(#bg)"/><rect width="100%" height="100%" fill="url(#dots)"/><circle cx="${width * .87}" cy="${height * .12}" r="${width * .22}" fill="${accent}" opacity=".28" filter="url(#blur)"/><circle cx="${width * .08}" cy="${height * .82}" r="${width * .2}" fill="${accent2}" opacity=".22" filter="url(#blur)"/>
   <path d="M ${width * .72} 0 L ${width} 0 L ${width} ${height * .48} Z" fill="url(#glow)" opacity=".16"/><path d="M 0 ${height * .64} Q ${width * .3} ${height * .54} ${width * .57} ${height * .75} T ${width} ${height * .68} L ${width} ${height} L 0 ${height}Z" fill="url(#glow)" opacity=".06"/>
   <rect x="${width * .09}" y="${top}" width="92" height="9" rx="5" fill="url(#glow)"/><text x="${width * .09}" y="${top - 22}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 20 : 23}" font-weight="700" letter-spacing="5" fill="#dce5ff">${xmlEscape(brandLabel)}</text>
@@ -817,7 +835,7 @@ function App({ onBackToSite }) {
       });
       setSelectedContent(updated);
       setData((prev) => ({ ...prev, content: prev.content.map((entry) => entry.id === updated.id ? updated : entry) }));
-      flash("Branded visual created and saved with this post.");
+      flash("Animated branded visual created and saved. Download SVG to preserve motion; PNG is a still image.");
     } catch (e) { setError(e.message); }
   }
 
@@ -1444,8 +1462,8 @@ function App({ onBackToSite }) {
                 </div>
                 <div className="content-preview-body">{selectedContent.body || "No caption added."}</div>
                 <section className="visual-studio-card">
-                  <div className="visual-studio-heading"><div><h4>Post visual</h4><p>Create a branded poster that matches this content. Sized for {selectedContent.platform ? prettyPlatform(selectedContent.platform) : "social media"}.</p></div><button type="button" className="primary small" onClick={() => generateContentVisual(selectedContent)}><Sparkles size={14} /> {selectedContent.visualSvg ? "Regenerate visual" : "Create visual"}</button></div>
-                  {selectedContent.visualSvg ? <><div className="poster-preview"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(selectedContent.visualSvg)}`} alt={`Poster for ${selectedContent.title}`} /></div><div className="form-actions"><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, false)}>Download SVG</button><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, true)}>Download PNG</button></div></> : <div className="visual-empty"><Sparkles size={22}/><span>Your branded poster will appear here.</span><small>Generate it once, then download it as a high-resolution PNG or editable SVG.</small></div>}
+                  <div className="visual-studio-heading"><div><h4>Post visual</h4><p>Create an animated, eye-catching branded visual that matches this content. Sized for {selectedContent.platform ? prettyPlatform(selectedContent.platform) : "social media"}.</p></div><button type="button" className="primary small" onClick={() => generateContentVisual(selectedContent)}><Sparkles size={14} /> {selectedContent.visualSvg ? "Regenerate visual" : "Create visual"}</button></div>
+                  {selectedContent.visualSvg ? <><div className="poster-preview"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(selectedContent.visualSvg)}`} alt={`Poster for ${selectedContent.title}`} /></div><div className="form-actions"><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, false)}>Download animated SVG</button><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, true)}>Download still PNG</button></div></> : <div className="visual-empty"><Sparkles size={22}/><span>Your branded poster will appear here.</span><small>Generate it once, then download it as a high-resolution PNG or editable SVG.</small></div>}
                 </section>
                 <div className="form-actions">
                   {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => editContent(selectedContent)}>Edit content</button>}
