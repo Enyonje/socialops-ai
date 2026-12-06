@@ -1,4 +1,2 @@
 node_modules\ndist\n.env\ncoverage\n
 .env*
-.env.local
-.env.development.local
