@@ -1,2659 +1,821 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, AlertCircle, ArrowUpRight, Bell, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleHelp, Clock3, Command, FileText, Hash, Home, Inbox,
-  Layers3, LoaderCircle, MessageSquare, Plus, Radio, RefreshCw, Search,
-  Settings2, ShieldCheck, Sparkles, Target, Users, WandSparkles, X, Bot, ScanSearch, Share2, Send, Gauge
+  Activity, AlertCircle, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check,
+  CheckCircle2, ChevronDown, ChevronRight, Clock3, Copy, FileText, Gauge,
+  Globe, Hash, Home, Inbox, Layers3, LoaderCircle, Lock, LogOut, Menu,
+  MessageSquare, Palette, Plus, Radio, RefreshCw, Search, Send, Settings,
+  ShieldCheck, Sparkles, Target, Users, WandSparkles, X, Bot, ScanSearch,
+  Zap, BarChart3, ExternalLink
 } from "lucide-react";
 
-const API = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:4000/api/v1" : "/api/v1")).replace(/\/$/, "");
-const platforms = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "TIKTOK", "YOUTUBE", "X", "PINTEREST", "THREADS"];
-const navigation = [
+const ENV = import.meta.env || {};
+const API_BASE = String(
+  ENV.VITE_API_URL || (ENV.DEV ? "http://localhost:4000/api/v1" : "/api/v1")
+).replace(/\/$/, "");
+
+const PLATFORMS = ["INSTAGRAM", "FACEBOOK", "LINKEDIN", "TIKTOK", "YOUTUBE", "X", "PINTEREST", "THREADS"];
+const EMPTY_DATA = {
+  summary: {}, content: [], accounts: [], calendar: [], approvals: [], runs: [],
+  inbox: [], analytics: [], competitors: [], automations: []
+};
+
+const NAVIGATION = [
   { group: "WORKSPACE", items: [["Overview", Home], ["Content Studio", FileText], ["Publishing Calendar", CalendarDays], ["Social Accounts", Radio], ["Unified Inbox", Inbox]] },
   { group: "INTELLIGENCE", items: [["AI Agents", Sparkles], ["Analytics", Activity], ["Competitor Research", Target], ["Social Listening", Search]] },
   { group: "OPERATIONS", items: [["Campaigns", Layers3], ["Automations", WandSparkles], ["Approvals", CheckCircle2], ["Team", Users]] },
-  { group: "PREFERENCES", items: [["Brand Profile", Hash], ["Settings", Settings2]] },
+  { group: "PREFERENCES", items: [["Brand Profile", Hash], ["Settings", Settings]] }
 ];
-
-const emptyWorkspaceData = {
-  summary: {},
-  content: [],
-  accounts: [],
-  calendar: [],
-  approvals: [],
-  runs: [],
-  inbox: [],
-  analytics: [],
-  competitors: [],
-  automations: [],
-};
 
 const PUBLIC_ROUTES = {
   "/": {
     key: "home",
-    title: "SocialOps AI — AI-Powered Social Media Operations & Agent Workspace",
-    description:
-      "Plan content, enforce approvals, run brand-aware AI agents across Gemini, Groq, OpenAI & DeepSeek, and manage your inbox, analytics, and competitor research in one workspace.",
+    title: "SocialOps AI — Autonomous Social Media Operations",
+    description: "Plan, create, govern, publish and measure social campaigns with coordinated AI agents."
   },
   "/features": {
     key: "features",
-    title: "Features — Content Studio, AI Agents, Automations & Inbox | SocialOps AI",
-    description:
-      "Explore SocialOps AI modules: multi-provider AI agents, approval workflows, event automations, unified inbox, analytics, and competitor research.",
+    title: "SocialOps AI Features — Autonomous Marketing Agents",
+    description: "Explore content repurposing, brand governance, inbox triage, approvals and social operations automation."
   },
   "/pricing": {
     key: "pricing",
-    title: "Pricing — Plans for Solo Builders, Teams & Agencies | SocialOps AI",
-    description:
-      "Start free with SocialOps AI or scale across teams and client workspaces with transparent plans.",
+    title: "SocialOps AI Pricing — Plans for Teams and Agencies",
+    description: "Compare SocialOps AI plans for creators, marketing teams and agencies."
   },
   "/guides": {
     key: "guides",
-    title: "Social Media Operations Guides & AI Playbooks | SocialOps AI",
-    description:
-      "Actionable playbooks on content approvals, multi-LLM brand voice consistency, and competitor tracking.",
+    title: "SocialOps AI Guides — Social Media Operations Playbooks",
+    description: "Practical guides for brand voice, content approvals and social media operations."
   },
   "/contact": {
     key: "contact",
-    title: "Contact & Sales — SocialOps AI",
-    description:
-      "Get in touch with SocialOps AI for team rollouts, custom workflows, and agency workspaces.",
-  },
+    title: "Contact SocialOps AI",
+    description: "Talk to SocialOps AI about agency workspaces, integrations and onboarding."
+  }
 };
+
+const MODULES = [
+  { icon: Bot, title: "Autonomous Content Repurposing", text: "Turn one source asset into platform-aware drafts for each selected channel." },
+  { icon: ScanSearch, title: "Revenue-aware Inbox", text: "Identify buyer-intent conversations and prepare on-brand replies for review." },
+  { icon: ShieldCheck, title: "Brand Brain & Governance", text: "Keep voice, audience, style rules and review checks together in one workspace." },
+  { icon: CalendarDays, title: "Publishing Operations", text: "Coordinate approvals, connected accounts and scheduled publishing." },
+  { icon: WandSparkles, title: "Workflow Automation", text: "Connect repeatable operational steps to content and engagement events." },
+  { icon: Target, title: "Trend & Competitor Intelligence", text: "Organize market signals and turn observations into actionable recommendations." }
+];
+
+const PLANS = [
+  { id: "starter", name: "Starter", price: "$0", cadence: "forever", description: "For creators exploring a more organized social workflow.", actions: "10 Agent Actions / month", features: ["1 workspace", "Brand profile", "Content Studio", "Human review workflow"], selfServe: false },
+  { id: "growth", name: "Growth", price: "$49", cadence: "/month", description: "For founders and lean teams publishing across multiple channels.", actions: "500 Agent Actions / month", features: ["Cross-platform repurposing", "Brand governance checks", "Inbox triage tools", "Multi-provider agent support"], selfServe: true, featured: true },
+  { id: "agency", name: "Agency", price: "$149", cadence: "/month", description: "For freelancers and agencies coordinating multiple client brands.", actions: "2,500 pooled Agent Actions / month", features: ["Multi-client workflows", "External approval workflow", "Shared agent usage", "Trend and calendar tools"], selfServe: true },
+  { id: "scale", name: "Scale", price: "$299", cadence: "/month", description: "For larger teams with higher-volume social operations.", actions: "10,000 pooled Agent Actions / month", features: ["Advanced governance rules", "High-volume usage", "Priority onboarding", "Usage add-ons"], selfServe: true }
+];
+
+const GUIDES = [
+  { slug: "approval-workflows", category: "Operations", title: "How to set up content approvals without bottlenecking publishing", time: "4 min read", body: "Define a clear draft-to-review process, set an accountable approver, and keep feedback attached to the content item. Use automated checks to catch avoidable issues before a human review." },
+  { slug: "brand-voice", category: "AI Agents", title: "Keeping brand voice consistent across AI providers", time: "5 min read", body: "Centralize your audience, tone, product positioning and do-not-use rules in a Brand Brain. Reuse the same context whenever an agent creates or reviews content." },
+  { slug: "competitor-research", category: "Intelligence", title: "A practical framework for competitor tracking", time: "4 min read", body: "Track positioning, content themes, publishing cadence and audience response. Focus on useful patterns and opportunities rather than copying competitors or chasing vanity metrics." }
+];
+
+function prettyPlatform(value = "") {
+  const key = String(value).toUpperCase();
+  return key === "X" ? "X" : key.charAt(0) + key.slice(1).toLowerCase();
+}
+
+function getArray(value) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.items)) return value.items;
+  if (Array.isArray(value?.data)) return value.data;
+  if (Array.isArray(value?.results)) return value.results;
+  return [];
+}
+
+function safeText(value, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  return fallback;
+}
+
+function formatDate(value) {
+  if (!value) return "Not scheduled";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return safeText(value);
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+async function apiRequest(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      credentials: "include"
+    });
+  } catch {
+    throw new Error("Could not connect to SocialOps. Check the API URL and try again.");
+  }
+  const contentType = response.headers.get("content-type") || "";
+  let payload;
+  try {
+    payload = contentType.includes("application/json") ? await response.json() : await response.text();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const message = payload && typeof payload === "object"
+      ? payload.error || payload.message
+      : payload;
+    throw new Error(message || `Request failed with status ${response.status}.`);
+  }
+  return payload;
+}
 
 function usePathname() {
   const [pathname, setPathname] = useState(() => window.location.pathname || "/");
-
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname || "/");
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
-
   const navigate = useCallback((to) => {
-    if (to === window.location.pathname) return;
+    if (!to || to === window.location.pathname) return;
     window.history.pushState({}, "", to);
     setPathname(to);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
-
   return [pathname, navigate];
 }
 
-async function request(path, options = {}) {
-  let response;
-  try {
-    response = await fetch(`${API}${path}`, {
-      ...options,
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    });
-  } catch {
-    throw new Error("Unable to connect to SocialOps. Please try again in a moment.");
+function AppErrorBoundary({ children }) {
+  const [error, setError] = useState(null);
+  if (error) {
+    return (
+      <div className="so-fatal">
+        <AlertCircle size={34} />
+        <h1>SocialOps could not render this screen</h1>
+        <p>{error.message || "An unexpected application error occurred."}</p>
+        <button className="so-button so-primary" onClick={() => window.location.reload()}>Reload application</button>
+      </div>
+    );
   }
-  const type = response.headers.get("content-type") || "";
-  const payload = type.includes("application/json") ? await response.json() : await response.text();
-  if (!response.ok) throw new Error(payload?.error || `Request failed (${response.status})`);
-  return payload;
-}
-
-function ErrorBoundaryFallback({ error, reset }) {
   return (
-    <div className="fatal">
-      <div className="fatal-icon"><AlertCircle /></div>
-      <h1>SocialOps hit an unexpected error</h1>
-      <p>{error?.message || "The page could not be rendered."}</p>
-      <button type="button" onClick={reset}>Reload workspace</button>
-    </div>
+    <ReactErrorBoundary onError={setError}>{children}</ReactErrorBoundary>
   );
 }
 
-class AppBoundary extends React.Component {
+class ReactErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { error: null, key: 0 };
+    this.state = { error: null };
   }
-  static getDerivedStateFromError(error) {
-    return { error };
-  }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { this.props.onError?.(error); }
   render() {
-    if (this.state.error) {
-      return (
-        <ErrorBoundaryFallback
-          error={this.state.error}
-          reset={() => this.setState({ error: null, key: this.state.key + 1 })}
-        />
-      );
-    }
-    return <React.Fragment key={this.state.key}>{this.props.children}</React.Fragment>;
+    if (this.state.error) return null;
+    return this.props.children;
   }
 }
 
-function PublicSite({ pathname, navigate, hasWorkspace }) {
-  const routeMeta = PUBLIC_ROUTES[pathname] || PUBLIC_ROUTES["/"];
-  const route = routeMeta.key;
-  const [selectedGuide, setSelectedGuide] = useState(null);
-  const [contactForm, setContactForm] = useState({ name: "", email: "", teamSize: "2-10", message: "" });
-  const [submitted, setSubmitted] = useState(false);
-  const [billingEmail, setBillingEmail] = useState("");
-  const [billingBusy, setBillingBusy] = useState(false);
-  const [billingError, setBillingError] = useState("");
-
-  const startCheckout = async (plan) => {
-    setBillingError("");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billingEmail)) {
-      setBillingError("Enter a valid billing email before continuing.");
-      return;
-    }
-    setBillingBusy(true);
-    try {
-      const result = await request("/billing/checkout", {
-        method: "POST", body: JSON.stringify({ plan, email: billingEmail.trim(), organizationId: localStorage.getItem("socialops.organization") || undefined }),
-      });
-      if (!result.url) throw new Error("Stripe did not return a checkout URL.");
-      window.location.assign(result.url);
-    } catch (error) {
-      setBillingError(error.message || "Unable to start checkout.");
-      setBillingBusy(false);
-    }
-  };
-
-
-
+function usePageMeta(title, description) {
   useEffect(() => {
-    document.title = routeMeta.title;
+    document.title = title;
     let tag = document.querySelector('meta[name="description"]');
     if (!tag) {
       tag = document.createElement("meta");
       tag.setAttribute("name", "description");
       document.head.appendChild(tag);
     }
-    tag.setAttribute("content", routeMeta.description);
-  }, [routeMeta]);
+    tag.setAttribute("content", description || "SocialOps AI autonomous social media operations.");
+  }, [title, description]);
+}
 
-  const modules = [
-    {
-      icon: Sparkles,
-      title: "Multi-Provider AI Agents",
-      summary: "Run role-based agents with your brand voice and guidelines across Gemini, Groq, OpenAI, and DeepSeek.",
-    },
-    {
-      icon: CalendarDays,
-      title: "Content Studio & Calendar",
-      summary: "Draft posts, search your content library, move items through review, and schedule approved publications.",
-    },
-    {
-      icon: ShieldCheck,
-      title: "Approval Workflows",
-      summary: "Keep brand standards tight with structured review queues before content goes live.",
-    },
-    {
-      icon: WandSparkles,
-      title: "Event Automations",
-      summary: "Trigger approval requests or agent tasks automatically when drafts are created or approved.",
-    },
-    {
-      icon: Inbox,
-      title: "Unified Inbox",
-      summary: "Triage incoming messages and mentions across channels with read/unread workflows.",
-    },
-    {
-      icon: Target,
-      title: "Competitor Research & Analytics",
-      summary: "Track competitor handles, positioning notes, and channel metrics in one workspace.",
-    },
-  ];
+function PublicSite({ pathname, navigate, hasWorkspace }) {
+  const route = PUBLIC_ROUTES[pathname] || PUBLIC_ROUTES["/"];
+  const [demoInput, setDemoInput] = useState("We launched a new service that helps growing businesses turn customer insights into better marketing decisions.");
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoPlatform, setDemoPlatform] = useState("LINKEDIN");
+  const [demoPosts, setDemoPosts] = useState(() => makeDemoPosts("We launched a new service that helps growing businesses turn customer insights into better marketing decisions."));
+  const [selectedGuide, setSelectedGuide] = useState(null);
+  const [checkoutPlan, setCheckoutPlan] = useState(null);
+  const [billingEmail, setBillingEmail] = useState("");
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [billingError, setBillingError] = useState("");
 
-  const guides = [
-    {
-      slug: "approval-workflows",
-      tag: "Operations",
-      title: "How to set up content approvals without bottlenecking publishing",
-      readTime: "4 min read",
-      body: "Define clear draft-to-review rules, pair them with event automations, and schedule only approved items so nothing goes out half-baked.",
-    },
-    {
-      slug: "brand-voice-llms",
-      tag: "AI Agents",
-      title: "Keeping brand voice consistent when switching LLM providers",
-      readTime: "5 min read",
-      body: "Centralize voice, audience, and do/don't guidelines in your workspace profile so every prompt starts with the same context.",
-    },
-    {
-      slug: "competitor-tracking",
-      tag: "Intelligence",
-      title: "A practical framework for tracking competitors across social channels",
-      readTime: "4 min read",
-      body: "Focus on repeatable angles, cadence, and positioning notes rather than vanity metrics alone.",
-    },
-  ];
+  usePageMeta(route.title, route.description);
+
+  function generateDemo(event) {
+    event.preventDefault();
+    if (!demoInput.trim()) return;
+    setDemoLoading(true);
+    window.setTimeout(() => {
+      setDemoPosts(makeDemoPosts(demoInput.trim()));
+      setDemoPlatform("LINKEDIN");
+      setDemoLoading(false);
+    }, 350);
+  }
+
+  function openDraft(post) {
+    try { localStorage.setItem("socialops.seed_draft", JSON.stringify(post)); } catch { /* storage may be disabled */ }
+    navigate("/app");
+  }
+
+  async function beginCheckout(event) {
+    event.preventDefault();
+    setBillingError("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billingEmail.trim())) {
+      setBillingError("Enter a valid billing email address.");
+      return;
+    }
+    setBillingBusy(true);
+    try {
+      const result = await apiRequest("/billing/checkout", {
+        method: "POST",
+        body: JSON.stringify({
+          plan: checkoutPlan.id,
+          email: billingEmail.trim(),
+          organizationId: localStorage.getItem("socialops.organization") || undefined
+        })
+      });
+      if (!result?.url) throw new Error("The billing service did not return a checkout URL.");
+      window.location.assign(result.url);
+    } catch (error) {
+      setBillingError(error.message);
+      setBillingBusy(false);
+    }
+  }
+
+  const navItems = [["Overview", "/"], ["Features", "/features"], ["Pricing", "/pricing"], ["Guides", "/guides"], ["Contact", "/contact"]];
+  const activePost = demoPosts.find((post) => post.platform === demoPlatform) || demoPosts[0];
 
   return (
-    <div className="public-shell">
-      <header className="public-header">
-        <div className="public-container public-nav-row">
-          <a
-            href="/"
-            onClick={(e) => { e.preventDefault(); setSelectedGuide(null); navigate("/"); }}
-            className="public-brand"
-          >
-            <span className="brand-mark">S</span>
-            <strong>socialops<span>.ai</span></strong>
-          </a>
-
-          <nav className="public-nav" aria-label="Main navigation">
-            {[
-              ["/", "Overview"],
-              ["/features", "Features"],
-              ["/pricing", "Pricing"],
-              ["/guides", "Guides"],
-              ["/contact", "Contact"],
-            ].map(([path, label]) => (
-              <a
-                key={path}
-                href={path}
-                onClick={(e) => { e.preventDefault(); setSelectedGuide(null); navigate(path); }}
-                className={pathname === path ? "active" : ""}
-              >
-                {label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="heading-actions">
-            <a
-              href="/app"
-              onClick={(e) => { e.preventDefault(); navigate("/app"); }}
-              className="primary"
-            >
-              {hasWorkspace ? "Open workspace" : "Get started"} <ArrowUpRight size={15} />
-            </a>
-          </div>
+    <div className="so-public">
+      <header className="so-public-header">
+        <button className="so-brand" onClick={() => navigate("/")} aria-label="SocialOps home">
+          <span className="so-brand-mark">S</span><span>socialops<span className="so-brand-dot">.ai</span></span>
+        </button>
+        <nav className="so-public-nav" aria-label="Main navigation">
+          {navItems.map(([label, path]) => (
+            <button key={path} className={pathname === path ? "active" : ""} onClick={() => { setSelectedGuide(null); navigate(path); }}>{label}</button>
+          ))}
+        </nav>
+        <div className="so-header-actions">
+          <button className="so-button so-quiet" onClick={() => navigate("/pricing")}>View plans</button>
+          <button className="so-button so-primary" onClick={() => navigate("/app")}>{hasWorkspace ? "Open workspace" : "Start free"}<ArrowUpRight size={16} /></button>
         </div>
       </header>
 
-      <main className="public-container public-main">
-        {route === "home" && (
+      <main className="so-public-main">
+        {route.key === "home" && (
           <>
-            <section className="public-hero">
-              <div className="eyebrow">SOCIAL MEDIA OPERATIONS & AI WORKFLOWS</div>
-              <h1>Run your entire social operation from one focused workspace.</h1>
-              <p>
-                Draft content, enforce approvals, trigger event automations, manage your inbox, track analytics and competitors, and run brand-aware AI agents across Gemini, Groq, OpenAI, and DeepSeek.
-              </p>
-              <div className="heading-actions">
-                <a
-                  href="/app"
-                  onClick={(e) => { e.preventDefault(); navigate("/app"); }}
-                  className="primary"
-                >
-                  {hasWorkspace ? "Go to your workspace" : "Create free workspace"} <ArrowUpRight size={16} />
-                </a>
-                <a
-                  href="/features"
-                  onClick={(e) => { e.preventDefault(); navigate("/features"); }}
-                  className="secondary"
-                >
-                  Explore all modules
-                </a>
-              </div>
-            </section>
-
-            <section className="public-section">
-              <div className="panel-head">
-                <div>
-                  <h2>Everything connected to your brand context</h2>
-                  <p>Click any module to inspect how workflows connect end-to-end.</p>
+            <section className="so-hero so-container">
+              <div className="so-hero-copy">
+                <div className="so-eyebrow"><span className="so-live-dot" /> AUTONOMOUS SOCIAL MEDIA OPERATIONS</div>
+                <h1>Stop managing social manually. <span>Deploy agents that execute.</span></h1>
+                <p className="so-lead">SocialOps coordinates the work behind consistent social growth: repurpose source material, protect brand voice, organize approvals, triage conversations and connect publishing activity to business outcomes.</p>
+                <div className="so-row so-wrap">
+                  <button className="so-button so-primary so-large" onClick={() => navigate("/app")}>{hasWorkspace ? "Go to your workspace" : "Create free workspace"}<ArrowUpRight size={17} /></button>
+                  <button className="so-button so-secondary so-large" onClick={() => navigate("/pricing")}>Explore plans</button>
                 </div>
-                <a
-                  href="/features"
-                  onClick={(e) => { e.preventDefault(); navigate("/features"); }}
-                  className="text-button"
-                >
-                  Full feature breakdown <ChevronRight size={14} />
-                </a>
+                <div className="so-proof"><span><Check size={15} /> One source, multiple channels</span><span><Check size={15} /> Human approval controls</span><span><Check size={15} /> Shared brand context</span></div>
               </div>
-              <div className="public-grid">
-                {modules.map(({ icon: Icon, title, summary }) => (
-                  <article className="panel" key={title}>
-                    <div className="agent-avatar"><Icon size={17} /></div>
-                    <h3>{title}</h3>
-                    <p>{summary}</p>
-                  </article>
-                ))}
+              <div className="so-hero-visual" aria-label="SocialOps agent workflow preview">
+                <div className="so-orbit so-orbit-one" /><div className="so-orbit so-orbit-two" />
+                <div className="so-visual-core"><Sparkles size={36} /><strong>SocialOps</strong><small>Agent orchestration</small></div>
+                <div className="so-float-card so-card-top"><Bot size={17} /><span><b>Repurpose Agent</b><small>3 channel drafts ready</small></span><CheckCircle2 size={17} /></div>
+                <div className="so-float-card so-card-bottom"><ShieldCheck size={17} /><span><b>Governance Agent</b><small>Brand checks completed</small></span><CheckCircle2 size={17} /></div>
               </div>
             </section>
+            <section className="so-container so-demo-section">
+              <div className="so-section-heading"><div className="so-eyebrow">TRY THE WORKFLOW</div><h2>One idea. Different posts for every channel.</h2><p>Try the local demo to see how one source message can be reshaped for different platform conventions.</p></div>
+              <div className="so-demo-grid so-panel">
+                <form onSubmit={generateDemo} className="so-demo-form">
+                  <label htmlFor="demo-source">Your source idea</label>
+                  <textarea id="demo-source" value={demoInput} onChange={(e) => setDemoInput(e.target.value)} rows={7} maxLength={3000} />
+                  <button className="so-button so-primary" type="submit" disabled={demoLoading || !demoInput.trim()}>{demoLoading ? <LoaderCircle className="so-spin" size={17} /> : <WandSparkles size={17} />}{demoLoading ? "Adapting content…" : "Generate sample posts"}</button>
+                  <p className="so-muted so-small">This public preview is illustrative. It does not publish content or call a connected social account.</p>
+                </form>
+                <div className="so-demo-result">
+                  <div className="so-tabs">{demoPosts.map((post) => <button key={post.platform} className={demoPlatform === post.platform ? "active" : ""} onClick={() => setDemoPlatform(post.platform)}>{prettyPlatform(post.platform)}</button>)}</div>
+                  {activePost && <article className="so-output-card"><div className="so-output-heading"><span className="so-pill">{prettyPlatform(activePost.platform)}</span><button className="so-icon-button" aria-label="Copy sample post" onClick={() => navigator.clipboard?.writeText(activePost.body)}><Copy size={15} /></button></div><h3>{activePost.title}</h3><p className="so-preline">{activePost.body}</p><button className="so-button so-secondary" onClick={() => openDraft(activePost)}>Open as workspace draft<ArrowUpRight size={15} /></button></article>}
+                </div>
+              </div>
+            </section>
+            <section className="so-container so-section">
+              <div className="so-section-heading"><div className="so-eyebrow">THE AGENT ECOSYSTEM</div><h2>From content request to coordinated execution.</h2><p>Specialized agents work from the same workspace context, with approval controls for sensitive actions.</p></div>
+              <div className="so-module-grid">{MODULES.map(({ icon: Icon, title, text }) => <article className="so-panel so-module-card" key={title}><span className="so-module-icon"><Icon size={21} /></span><h3>{title}</h3><p>{text}</p></article>)}</div>
+            </section>
+            <section className="so-container so-bottom-cta so-panel"><div><div className="so-eyebrow">READY TO REDUCE OPERATIONAL CHURN?</div><h2>Put your social workflow in motion.</h2><p>Start with a workspace and connect the channels and workflows your team actually uses.</p></div><button className="so-button so-primary so-large" onClick={() => navigate("/app")}>Create your workspace<ArrowUpRight size={17} /></button></section>
           </>
         )}
 
-        {route === "features" && (
-          <section className="public-section">
-            <div className="eyebrow">PLATFORM CAPABILITIES</div>
-            <h1>Built for real execution, from draft to published queue</h1>
-            <p className="public-lead">
-              Every module shares your workspace brand voice, audience profile, and approval rules.
-            </p>
-            <div className="public-grid">
-              {modules.map(({ icon: Icon, title, summary }) => (
-                <article className="panel" key={title}>
-                  <div className="agent-avatar"><Icon size={17} /></div>
-                  <h2>{title}</h2>
-                  <p>{summary}</p>
-                </article>
-              ))}
-            </div>
-            <div className="panel public-cta-box">
-              <div>
-                <h2>Ready to run it on your own brand?</h2>
-                <p>Create your independent workspace and configure your brand voice in minutes.</p>
-              </div>
-              <a
-                href="/app"
-                onClick={(e) => { e.preventDefault(); navigate("/app"); }}
-                className="primary"
-              >
-                Launch workspace <ArrowUpRight size={15} />
-              </a>
-            </div>
-          </section>
-        )}
+        {route.key === "features" && <section className="so-container so-section so-inner-page"><div className="so-eyebrow">PLATFORM CAPABILITIES</div><h1>One operations layer for your social channels.</h1><p className="so-lead">Coordinate content, brand quality, engagement and publishing rather than moving between disconnected tools.</p><div className="so-module-grid">{MODULES.map(({ icon: Icon, title, text }) => <article className="so-panel so-module-card" key={title}><span className="so-module-icon"><Icon size={21} /></span><h3>{title}</h3><p>{text}</p></article>)}</div><button className="so-button so-primary" onClick={() => navigate("/app")}>Launch workspace<ArrowUpRight size={16} /></button></section>}
 
-        {route === "pricing" && (
-          <section className="public-section">
-            <div className="eyebrow">PRICING</div>
-            <h1>Simple, transparent plans</h1>
-            <p className="public-lead">Start with a self-serve workspace or reach out for agency and multi-team rollouts.</p>
-            <div className="panel billing-start">
-              <label htmlFor="billing-email">Billing email</label>
-              <input id="billing-email" type="email" autoComplete="email" placeholder="you@company.com" value={billingEmail} onChange={(e) => setBillingEmail(e.target.value)} />
-              {billingError && <p className="billing-error" role="alert">{billingError}</p>}
-            </div>
-            <div className="public-grid">
-              {[
-                {
-                  name: "Starter",
-                  price: "$0",
-                  desc: "For solo founders and creators testing AI workflows.",
-                  perks: ["1 workspace & brand profile", "10 Agent Actions each month", "Content Studio & approval queue", "Human-reviewed AI workflows"],
-                  cta: "Start free",
-                  href: "/app",
-                },
-                {
-                  name: "Growth",
-                  price: "$49/mo",
-                  desc: "For lean marketing teams shipping daily across channels.",
-                  perks: ["500 Agent Actions each month", "Cross-platform content repurposing", "Brand Brain & governance reviews", "Inbox triage and calendar intelligence"],
-                  cta: "Create workspace",
-                  href: "/app",
-                },
-                {
-                  name: "Agency",
-                  price: "$149/mo",
-                  desc: "For agencies coordinating multiple client brands and approvals.",
-                  perks: ["2,500 pooled Agent Actions / month", "Multi-brand client workspaces", "External client approval links", "Governance and workflow controls"],
-                  cta: "Talk to sales",
-                  href: "/contact",
-                },
-                {
-                  name: "Scale",
-                  price: "$299+/mo",
-                  desc: "For high-volume teams with advanced operational needs.",
-                  perks: ["10,000 pooled Agent Actions / month", "Multi-team governance", "Priority workflow support", "Usage add-ons available"],
-                  cta: "Talk to sales",
-                  href: "/contact",
-                },
-              ].map((tier) => (
-                <article className="panel public-tier" key={tier.name}>
-                  <div>
-                    <h2>{tier.name}</h2>
-                    <strong className="tier-price">{tier.price}</strong>
-                    <p>{tier.desc}</p>
-                    <ul className="tier-list">
-                      {tier.perks.map((perk) => (
-                        <li key={perk}><Check size={14} /> <span>{perk}</span></li>
-                      ))}
-                    </ul>
-                  </div>
-                  {["Growth", "Agency", "Scale"].includes(tier.name) ? (
-                    <button type="button" className="primary full" disabled={billingBusy} onClick={() => startCheckout(tier.name.toLowerCase())}>
-                      {billingBusy ? "Connecting to Stripe…" : `Subscribe to ${tier.name}`}
-                    </button>
-                  ) : (
-                    <a href={tier.href} onClick={(e) => { e.preventDefault(); navigate(tier.href); }} className="primary full">
-                      {tier.cta}
-                    </a>
-                  )}
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
+        {route.key === "pricing" && <section className="so-container so-section so-inner-page"><div className="so-eyebrow">SIMPLE, TRANSPARENT PLANS</div><h1>Choose the capacity your operation needs.</h1><p className="so-lead">Agent actions and provider usage can vary by workflow. Review included limits and expand capacity as your team grows.</p><div className="so-pricing-grid">{PLANS.map((plan) => <article className={`so-panel so-plan ${plan.featured ? "featured" : ""}`} key={plan.id}><div className="so-plan-badge">{plan.featured ? "MOST POPULAR" : plan.name.toUpperCase()}</div><h2>{plan.name}</h2><div className="so-price">{plan.price}<small>{plan.cadence}</small></div><p>{plan.description}</p><strong className="so-plan-actions">{plan.actions}</strong><ul>{plan.features.map((feature) => <li key={feature}><Check size={15} />{feature}</li>)}</ul><button className={`so-button ${plan.featured ? "so-primary" : "so-secondary"} so-full`} onClick={() => plan.selfServe ? (setCheckoutPlan(plan), setBillingError("")) : navigate("/app")}>{plan.selfServe ? `Choose ${plan.name}` : "Start free"}</button></article>)}</div>
+          {checkoutPlan && <div className="so-panel so-checkout"><button className="so-icon-button so-close" aria-label="Close checkout" onClick={() => setCheckoutPlan(null)}><X size={18} /></button><div className="so-eyebrow">SECURE CHECKOUT</div><h2>Subscribe to {checkoutPlan.name}</h2><p>{checkoutPlan.price} per month. You will continue to the payment provider to complete checkout.</p><form onSubmit={beginCheckout}><label htmlFor="billing-email">Billing email</label><input id="billing-email" type="email" required value={billingEmail} onChange={(e) => setBillingEmail(e.target.value)} placeholder="you@company.com" />{billingError && <p className="so-error-text">{billingError}</p>}<button className="so-button so-primary" disabled={billingBusy}>{billingBusy ? <LoaderCircle className="so-spin" size={16} /> : <Lock size={16} />}{billingBusy ? "Creating checkout…" : "Continue to payment"}</button></form></div>}
+        </section>}
 
-        {route === "guides" && (
-          <section className="public-section">
-            <div className="eyebrow">GUIDES & PLAYBOOKS</div>
-            <h1>Social operations playbooks</h1>
-            <p className="public-lead">Practical workflows for approvals, AI prompting, and channel intelligence.</p>
-            {selectedGuide ? (
-              <article className="panel">
-                <button type="button" className="text-button" onClick={() => setSelectedGuide(null)}>
-                  ← Back to all guides
-                </button>
-                <div className="eyebrow">{selectedGuide.tag} · {selectedGuide.readTime}</div>
-                <h2>{selectedGuide.title}</h2>
-                <p>{selectedGuide.body}</p>
-                <a
-                  href="/app"
-                  onClick={(e) => { e.preventDefault(); navigate("/app"); }}
-                  className="primary"
-                >
-                  Apply this in your workspace
-                </a>
-              </article>
-            ) : (
-              <div className="public-grid">
-                {guides.map((g) => (
-                  <article className="panel" key={g.slug}>
-                    <div className="eyebrow">{g.tag} · {g.readTime}</div>
-                    <h2>{g.title}</h2>
-                    <p>{g.body}</p>
-                    <button type="button" className="text-button" onClick={() => setSelectedGuide(g)}>
-                      Read guide <ChevronRight size={14} />
-                    </button>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+        {route.key === "guides" && <section className="so-container so-section so-inner-page"><div className="so-eyebrow">GUIDES & PLAYBOOKS</div><h1>Practical social operations knowledge.</h1><p className="so-lead">Ideas for building repeatable workflows across content, approvals, AI agents and market intelligence.</p>{selectedGuide ? <article className="so-panel so-guide-detail"><button className="so-text-button" onClick={() => setSelectedGuide(null)}><ArrowLeft size={15} /> All guides</button><div className="so-eyebrow">{selectedGuide.category} · {selectedGuide.time}</div><h2>{selectedGuide.title}</h2><p>{selectedGuide.body}</p><button className="so-button so-primary" onClick={() => navigate("/app")}>Apply this in your workspace</button></article> : <div className="so-module-grid">{GUIDES.map((guide) => <article className="so-panel so-module-card" key={guide.slug}><div className="so-eyebrow">{guide.category} · {guide.time}</div><h3>{guide.title}</h3><p>{guide.body}</p><button className="so-text-button" onClick={() => setSelectedGuide(guide)}>Read guide<ChevronRight size={15} /></button></article>)}</div>}</section>}
 
-        {route === "contact" && (
-          <section className="public-section">
-            <div className="panel public-contact">
-              <div className="eyebrow">CONTACT & SALES</div>
-              <h1>Tell us about your social operation</h1>
-              <p>Ask about multi-workspace setups, custom integrations, or team onboarding.</p>
-              {submitted ? (
-                <div className="alert alert-success">
-                  <Check size={17} /> Inquiry received. You can also launch a workspace immediately via Get Started.
-                </div>
-              ) : (
-                <form className="brand-form" onSubmit={(e) => { e.preventDefault(); setSubmitted(true); }}>
-                  <label>
-                    Your name
-                    <input required value={contactForm.name} onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })} />
-                  </label>
-                  <label>
-                    Work email
-                    <input type="email" required value={contactForm.email} onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })} />
-                  </label>
-                  <label>
-                    Team size
-                    <select value={contactForm.teamSize} onChange={(e) => setContactForm({ ...contactForm, teamSize: e.target.value })}>
-                      <option value="1">Solo creator / founder</option>
-                      <option value="2-10">2–10 team members</option>
-                      <option value="11+">11+ / Agency</option>
-                    </select>
-                  </label>
-                  <label>
-                    What would you like to streamline?
-                    <textarea rows="4" required value={contactForm.message} onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })} />
-                  </label>
-                  <button type="submit" className="primary">Send inquiry</button>
-                </form>
-              )}
-            </div>
-          </section>
-        )}
+        {route.key === "contact" && <section className="so-container so-section so-inner-page"><div className="so-eyebrow">CONTACT & SALES</div><h1>Let's improve your social operation.</h1><p className="so-lead">For agency workflows, team rollouts or integration questions, start a workspace and use its connected channels and operational context to scope the right setup.</p><div className="so-panel so-contact-card"><h2>Start with a workspace</h2><p>Explore the product, set up your Brand Brain and connect the channels your team is authorized to manage.</p><button className="so-button so-primary" onClick={() => navigate("/app")}>Open SocialOps<ArrowUpRight size={16} /></button></div></section>}
       </main>
-
-      <footer className="public-footer">
-        <div className="public-container public-nav-row">
-          <span>◈ SOCIALOPS AI · Independent social media operations platform</span>
-          <div className="heading-actions">
-            <a href="/features" onClick={(e) => { e.preventDefault(); navigate("/features"); }}>Features</a>
-            <a href="/pricing" onClick={(e) => { e.preventDefault(); navigate("/pricing"); }}>Pricing</a>
-            <a href="/guides" onClick={(e) => { e.preventDefault(); navigate("/guides"); }}>Guides</a>
-            <a href="/app" onClick={(e) => { e.preventDefault(); navigate("/app"); }}>Workspace</a>
-          </div>
-        </div>
-      </footer>
+      <footer className="so-public-footer"><button className="so-brand" onClick={() => navigate("/")}><span className="so-brand-mark">S</span><span>socialops<span className="so-brand-dot">.ai</span></span></button><span>Autonomous social media operations with human oversight.</span><div>{navItems.slice(1).map(([label, path]) => <button key={path} onClick={() => navigate(path)}>{label}</button>)}</div></footer>
     </div>
   );
 }
 
-function xmlEscape(value = "") {
-  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+function makeDemoPosts(source) {
+  const compact = String(source || "").replace(/\s+/g, " ").trim();
+  const hook = compact.length > 170 ? `${compact.slice(0, 167)}…` : compact;
+  return [
+    { platform: "LINKEDIN", title: "A practical insight for your professional audience", body: `A useful lesson for teams building what comes next:\n\n${hook}\n\nThe opportunity is not simply to do more. It is to create a repeatable process that helps your team make better decisions, deliver consistently and learn from every interaction.\n\nWhat would this change in your workflow?` },
+    { platform: "X", title: "A concise conversation starter", body: `${hook}\n\nThe takeaway: make the process repeatable, keep the message clear and learn from the response.\n\nWhat would you add?` },
+    { platform: "INSTAGRAM", title: "An audience-first caption", body: `A small shift can make a real difference. ✨\n\n${hook}\n\nSave this idea, share it with your team and tell us what you would try first.\n\n#SocialStrategy #MarketingOperations #BusinessGrowth` }
+  ];
 }
 
-function wrapPosterText(value, maxChars, maxLines = 3) {
-  const words = String(value || "").replace(/\s+/g, " ").trim().split(" ");
-  const lines = [];
-  let line = "";
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (next.length > maxChars && line) { lines.push(line); line = word; }
-    else line = next;
-    if (lines.length === maxLines) break;
-  }
-  if (line && lines.length < maxLines) lines.push(line);
-  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
-    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[.…]+$/, "")}…`;
-  }
-  return lines;
-}
+const PUBLIC_STYLES = `
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#080d19;color:#e8edf7;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,textarea,select{font:inherit}.so-public{min-height:100vh;background:radial-gradient(circle at 82% 4%,rgba(74,91,174,.16),transparent 27%),#080d19;color:#e8edf7}.so-public-header{height:76px;padding:0 clamp(18px,5vw,76px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1d2a40;background:rgba(8,13,25,.84);backdrop-filter:blur(14px);position:sticky;top:0;z-index:20}.so-brand{display:flex;align-items:center;gap:9px;background:none;border:0;color:#eff3ff;font-size:17px;font-weight:800;cursor:pointer}.so-brand-mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,#8c7bff,#3ca9c9);color:white;font-weight:900}.so-brand-dot{color:#8d83ff}.so-public-nav{display:flex;gap:5px}.so-public-nav button,.so-public-footer button{border:0;background:none;color:#aebbd0;padding:10px 12px;font-size:12px;cursor:pointer;border-radius:8px}.so-public-nav button:hover,.so-public-nav button.active,.so-public-footer button:hover{color:white;background:#17243a}.so-header-actions{display:flex;align-items:center;gap:8px}.so-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #344968;border-radius:10px;padding:10px 13px;background:#15243b;color:#eaf0fc;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}.so-button:hover{border-color:#8d82ff;transform:translateY(-1px)}.so-button:disabled{opacity:.55;cursor:not-allowed;transform:none}.so-primary{background:linear-gradient(120deg,#7064e8,#4e80e9);border-color:transparent;color:white}.so-secondary{background:#14233a}.so-quiet{background:transparent;border-color:transparent;color:#b6c3d8}.so-large{padding:13px 17px;font-size:13px}.so-full{width:100%}.so-public-main{overflow:hidden}.so-container{width:min(1160px,calc(100% - 40px));margin:0 auto}.so-hero{min-height:570px;padding:78px 0 64px;display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:35px}.so-eyebrow{font-size:10px;letter-spacing:.17em;color:#a79eff;font-weight:850;margin-bottom:15px}.so-live-dot{width:7px;height:7px;border-radius:50%;background:#49d7a0;display:inline-block;box-shadow:0 0 12px #49d7a0;margin-right:6px}.so-hero h1,.so-inner-page h1{font-size:clamp(38px,5vw,62px);line-height:1.04;letter-spacing:-.055em;margin:0 0 22px;max-width:720px}.so-hero h1 span{background:linear-gradient(90deg,#a99bff,#6fd7e1);-webkit-background-clip:text;background-clip:text;color:transparent}.so-lead{font-size:16px;line-height:1.75;color:#9eafc7;max-width:680px;margin:0 0 26px}.so-row{display:flex;align-items:center;gap:10px}.so-wrap{flex-wrap:wrap}.so-proof{display:flex;flex-wrap:wrap;gap:15px;margin-top:25px;color:#9babc3;font-size:11px}.so-proof span{display:flex;align-items:center;gap:5px}.so-proof svg{color:#5bd8aa}.so-hero-visual{height:420px;position:relative;display:grid;place-items:center}.so-visual-core{z-index:2;width:174px;height:174px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:white;background:radial-gradient(circle at 35% 25%,#8a7cf9,#292e68 65%,#14213c);box-shadow:0 0 70px #7666e955,0 0 0 18px #7666e912}.so-visual-core strong{font-size:16px}.so-visual-core small{color:#c0c5eb;font-size:10px}.so-orbit{position:absolute;border:1px solid #6976bd55;border-radius:50%;animation:so-orbit 32s linear infinite}.so-orbit-one{width:340px;height:340px}.so-orbit-two{width:410px;height:410px;border-style:dashed;animation-direction:reverse}.so-float-card{position:absolute;z-index:3;display:flex;align-items:center;gap:10px;background:#14233a;border:1px solid #46527a;border-radius:12px;padding:13px 15px;box-shadow:0 18px 44px #0008}.so-float-card svg:first-child{color:#a99eff}.so-float-card svg:last-child{color:#5bd8aa}.so-float-card span{display:grid;gap:3px}.so-float-card b{font-size:11px}.so-float-card small{font-size:10px;color:#97a8c1}.so-card-top{top:60px;right:0}.so-card-bottom{bottom:55px;left:0}@keyframes so-orbit{to{transform:rotate(360deg)}}.so-section{padding:68px 0}.so-demo-section{padding-top:22px}.so-section-heading{text-align:center;margin:0 auto 30px;max-width:720px}.so-section-heading h2,.so-bottom-cta h2{font-size:clamp(27px,3vw,40px);letter-spacing:-.04em;margin:0 0 12px}.so-section-heading p,.so-bottom-cta p{color:#93a4be;line-height:1.7;font-size:13px}.so-panel{border:1px solid #23334d;background:linear-gradient(145deg,rgba(19,31,52,.92),rgba(12,21,37,.96));border-radius:16px;padding:20px;box-shadow:0 12px 40px #0002}.so-demo-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:22px}.so-demo-form label,.so-checkout label{font-size:12px;color:#afbdd2;font-weight:650;display:block;margin-bottom:8px}.so-demo-form textarea,.so-checkout input{width:100%;box-sizing:border-box;background:#0b1526;border:1px solid #2b3e5c;border-radius:9px;color:#edf3ff;padding:12px;font-size:13px;line-height:1.6;margin-bottom:12px;outline:none}.so-demo-form textarea:focus,.so-checkout input:focus{border-color:#8b80ff;box-shadow:0 0 0 3px #8b80ff20}.so-muted{color:#8fa0ba}.so-small{font-size:11px;line-height:1.5}.so-tabs{display:flex;gap:6px;flex-wrap:wrap}.so-tabs button{border:1px solid #2c3f5a;border-radius:8px;padding:7px 10px;background:transparent;color:#9eafc8;font-size:11px;cursor:pointer}.so-tabs button.active{background:#26365a;color:#fff;border-color:#796fed}.so-output-card{margin-top:14px;background:#0b1526;border:1px solid #263954;border-radius:12px;padding:17px}.so-output-heading{display:flex;align-items:center;justify-content:space-between}.so-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:30px;background:#1c3150;color:#b9c9e5;font-size:10px;font-weight:800;letter-spacing:.04em}.so-output-card h3{font-size:15px;margin:15px 0 9px}.so-preline{white-space:pre-wrap;line-height:1.7;font-size:12px;color:#c8d4e7;margin:0 0 18px}.so-icon-button{width:34px;height:34px;display:inline-grid;place-items:center;background:#14233a;color:#c6d2e5;border:1px solid #30435e;border-radius:9px;cursor:pointer}.so-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.so-module-card{padding:22px}.so-module-icon{width:36px;height:36px;border-radius:10px;background:#28274f;color:#aaa0ff;display:grid;place-items:center}.so-module-card h3{font-size:15px;margin:17px 0 8px}.so-module-card p{font-size:12px;color:#96a7c0;line-height:1.65;margin:0}.so-bottom-cta{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:34px;margin-bottom:65px}.so-bottom-cta p{margin-bottom:0}.so-inner-page{padding-top:75px;padding-bottom:90px;min-height:65vh}.so-inner-page>.so-lead{margin-bottom:32px}.so-pricing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:35px;align-items:stretch}.so-plan{padding:22px 18px;display:flex;flex-direction:column}.so-plan.featured{border-color:#8073f2;box-shadow:0 0 0 1px #8073f255,0 20px 50px #0003}.so-plan-badge{font-size:9px;letter-spacing:.14em;color:#a99eff;font-weight:900}.so-plan h2{font-size:20px;margin:14px 0 5px}.so-price{font-size:34px;font-weight:850;letter-spacing:-.05em;margin:8px 0}.so-price small{font-size:11px;color:#9aabc3;font-weight:500;letter-spacing:0}.so-plan p{font-size:11px;color:#9aabc3;line-height:1.55;min-height:50px}.so-plan-actions{font-size:11px;color:#d5dfff;margin:7px 0}.so-plan ul{padding:0;list-style:none;display:grid;gap:11px;margin:16px 0 22px;flex:1}.so-plan li{display:flex;gap:7px;align-items:flex-start;color:#aab9ce;font-size:11px;line-height:1.4}.so-plan li svg{color:#62d8a7;flex:0 0 auto}.so-checkout{max-width:520px;margin:26px auto 0;position:relative}.so-checkout h2{margin:6px 0}.so-checkout p{color:#9aabc3;font-size:12px}.so-checkout form{display:grid;gap:9px}.so-close{position:absolute;right:14px;top:14px}.so-error-text{color:#ffb8c5!important}.so-guide-detail{max-width:760px;margin-top:25px}.so-guide-detail h2{font-size:27px}.so-guide-detail p,.so-contact-card p{font-size:14px;color:#a2b1c7;line-height:1.8}.so-text-button{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:#a9a0ff;font-size:12px;font-weight:700;cursor:pointer}.so-contact-card{max-width:620px}.so-public-footer{min-height:90px;border-top:1px solid #1d2a40;padding:24px max(20px,calc((100% - 1160px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px;color:#8192ac;font-size:11px}.so-public-footer>div{display:flex;gap:4px}.so-spin{animation:so-spin 1s linear infinite}@keyframes so-spin{to{transform:rotate(360deg)}}.so-fatal{min-height:100vh;background:#080d19;color:#e8edf7;display:grid;place-content:center;justify-items:center;padding:25px;text-align:center}.so-fatal p{color:#9aabc3;max-width:520px}.so-fatal button{margin-top:14px}
+@media(max-width:900px){.so-public-nav{display:none}.so-hero{grid-template-columns:1fr;padding-top:55px}.so-hero-visual{min-height:340px}.so-pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.so-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.so-public-header{height:66px;padding:0 14px}.so-container{width:calc(100% - 28px)}.so-header-actions .so-quiet{display:none}.so-hero h1,.so-inner-page h1{font-size:38px}.so-hero{padding:48px 0 24px}.so-hero-visual{height:310px;min-height:310px;transform:scale(.85)}.so-card-top{right:-12px}.so-card-bottom{left:-12px}.so-demo-grid,.so-module-grid,.so-pricing-grid{grid-template-columns:1fr}.so-section{padding:45px 0}.so-bottom-cta{display:block}.so-bottom-cta button{margin-top:16px}.so-public-footer{display:grid;padding:22px 16px}.so-public-footer>div{flex-wrap:wrap}.so-inner-page{padding-top:48px}}
+`;
 
-function createBrandedPoster(item, brand = {}) {
-  const layouts = {
-    INSTAGRAM: [1080, 1080], FACEBOOK: [1200, 1200], LINKEDIN: [1200, 627],
-    X: [1200, 675], TIKTOK: [1080, 1920], YOUTUBE: [1280, 720],
-    PINTEREST: [1000, 1500], THREADS: [1080, 1080],
-  };
-  const [width, height] = layouts[item.platform] || [1080, 1080];
-  const palette = {
-    INSTAGRAM: ["#21133f", "#8b5cf6", "#f973b7"], FACEBOOK: ["#102a56", "#2563eb", "#38bdf8"],
-    LINKEDIN: ["#092b3c", "#087e8b", "#45c6a8"], X: ["#111827", "#374151", "#9ca3af"],
-    TIKTOK: ["#10101b", "#0f766e", "#e879f9"], YOUTUBE: ["#3a1018", "#dc2626", "#fb923c"],
-    PINTEREST: ["#4a101d", "#bd1e3b", "#fb7185"], THREADS: ["#171717", "#525252", "#d4d4d4"],
-  };
-  const [bg, accent, accent2] = palette[item.platform] || ["#172554", "#6366f1", "#22d3ee"];
-  const compact = height < 800;
-  const title = wrapPosterText(item.title || item.body || "A fresh idea for your audience", compact ? 25 : 27, compact ? 3 : 4);
-  const copy = String(item.body || "").replace(/https?:\/\/\S+/g, "").replace(/#[\w]+/g, "").trim();
-  const subtitle = wrapPosterText(copy, compact ? 48 : 42, 3);
-  const top = compact ? 54 : 92;
-  const titleY = compact ? 185 : 280;
-  const titleSize = compact ? 64 : 76;
-  const titleMarkup = title.map((line, i) => `<text x="${width * .09}" y="${titleY + i * (titleSize * 1.08)}" font-family="Arial,Helvetica,sans-serif" font-size="${titleSize}" font-weight="800" letter-spacing="-2" fill="#ffffff">${xmlEscape(line)}</text>`).join("");
-  const subtitleY = titleY + title.length * (titleSize * 1.08) + (compact ? 55 : 72);
-  const subtitleMarkup = subtitle.map((line, i) => `<text x="${width * .09}" y="${subtitleY + i * 38}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 25 : 28}" font-weight="400" fill="#e8eaf6">${xmlEscape(line)}</text>`).join("");
-  const brandLabel = String(brand.name || brand.brandName || "YOUR BRAND").toUpperCase().slice(0, 28);
-  const footerY = height - (compact ? 72 : 105);
-  const visualY = compact ? height * .73 : height * .68;
-  const visualX = width * .77;
-  const visual = `<g class="hero-art" opacity=".98" transform="translate(${visualX} ${visualY})">
-    <circle class="art-halo" r="${compact ? 145 : 178}" fill="url(#artGlow)" opacity=".16"/>
-    <circle class="orbit orbit-one" r="${compact ? 116 : 145}" fill="none" stroke="#ffffff" stroke-opacity=".42" stroke-width="3" stroke-dasharray="5 15"/>
-    <circle class="orbit orbit-two" r="${compact ? 86 : 108}" fill="none" stroke="url(#artGlow)" stroke-opacity=".8" stroke-width="5" stroke-dasharray="42 18 8 18"/>
-    <g class="float-slow"><path d="M -95 12 C -48 -104 16 -105 92 -16 C 31 -51 -10 7 -31 83 C -48 55 -70 34 -95 12Z" fill="url(#artGlow)" opacity=".9"/><path d="M -72 57 L -14 -16 L 22 22 L 79 -65" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="79" cy="-65" r="13" fill="#fff"/><circle cx="-72" cy="57" r="9" fill="${accent2}"/></g>
-    <g class="float-card"><rect x="-${compact ? 120 : 150}" y="${compact ? 112 : 140}" width="${compact ? 240 : 300}" height="${compact ? 58 : 70}" rx="18" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-opacity=".4"/><circle cx="-${compact ? 92 : 116}" cy="${compact ? 141 : 175}" r="9" fill="${accent2}"/><path d="M -${compact ? 70 : 88} ${compact ? 141 : 175} h ${compact ? 125 : 160}" stroke="#fff" stroke-opacity=".9" stroke-width="7" stroke-linecap="round"/><circle cx="${compact ? 88 : 116}" cy="${compact ? 141 : 175}" r="6" fill="#fff" opacity=".9"/></g>
-    <g class="orbit-particle"><circle cx="0" cy="-${compact ? 132 : 164}" r="${compact ? 11 : 14}" fill="#fff"/><circle cx="0" cy="-${compact ? 132 : 164}" r="${compact ? 4 : 5}" fill="${accent}"/></g>
-    <g class="sparkle sparkle-a" fill="#fff"><path d="M -145 -72 l 7 19 19 7 -19 7 -7 19 -7 -19 -19 -7 19 -7Z"/><circle cx="145" cy="30" r="7"/></g>
-    <g class="sparkle sparkle-b" fill="${accent2}"><path d="M 124 -112 l 5 14 14 5 -14 5 -5 14 -5 -14 -14 -5 14 -5Z"/><circle cx="-125" cy="88" r="6"/></g>
-  </g>`;
-  const direction = String(item.visualDirection || "").slice(0, 100);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#090d1c"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient><linearGradient id="artGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent2}"/><stop offset=".55" stop-color="${accent}"/><stop offset="1" stop-color="#ffffff"/></linearGradient><pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="#fff" opacity=".13"/></pattern><filter id="blur"><feGaussianBlur stdDeviation="60"/></filter></defs>
-  <style>
-    @keyframes artFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-15px)} }
-    @keyframes orbitSpin { to{transform:rotate(360deg)} }
-    @keyframes orbitReverse { to{transform:rotate(-360deg)} }
-    @keyframes haloPulse { 0%,100%{opacity:.12;transform:scale(.94)} 50%{opacity:.27;transform:scale(1.08)} }
-    @keyframes sparklePop { 0%,100%{opacity:.35;transform:scale(.72) rotate(0)} 50%{opacity:1;transform:scale(1.15) rotate(18deg)} }
-    @keyframes particleTravel { 0%{transform:rotate(0deg)} 100%{transform:rotate(360deg)} }
-    .float-slow{animation:artFloat 5s ease-in-out infinite;transform-origin:0 0}
-    .float-card{animation:artFloat 4.2s ease-in-out infinite reverse;transform-origin:0 0}
-    .orbit-one{animation:orbitSpin 24s linear infinite;transform-origin:0 0}
-    .orbit-two{animation:orbitReverse 17s linear infinite;transform-origin:0 0}
-    .art-halo{animation:haloPulse 5s ease-in-out infinite;transform-origin:0 0}
-    .orbit-particle{animation:particleTravel 12s linear infinite;transform-origin:0 0}
-    .sparkle-a{animation:sparklePop 3.4s ease-in-out infinite;transform-origin:-145px -72px}
-    .sparkle-b{animation:sparklePop 4.1s ease-in-out infinite .8s;transform-origin:124px -112px}
-    @media(prefers-reduced-motion:reduce){.hero-art *{animation:none!important}}
-  </style>
-  <rect width="100%" height="100%" fill="url(#bg)"/><rect width="100%" height="100%" fill="url(#dots)"/><circle cx="${width * .87}" cy="${height * .12}" r="${width * .22}" fill="${accent}" opacity=".28" filter="url(#blur)"/><circle cx="${width * .08}" cy="${height * .82}" r="${width * .2}" fill="${accent2}" opacity=".22" filter="url(#blur)"/>
-  <path d="M ${width * .72} 0 L ${width} 0 L ${width} ${height * .48} Z" fill="url(#glow)" opacity=".16"/><path d="M 0 ${height * .64} Q ${width * .3} ${height * .54} ${width * .57} ${height * .75} T ${width} ${height * .68} L ${width} ${height} L 0 ${height}Z" fill="url(#glow)" opacity=".06"/>
-  <rect x="${width * .09}" y="${top}" width="92" height="9" rx="5" fill="url(#glow)"/><text x="${width * .09}" y="${top - 22}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 20 : 23}" font-weight="700" letter-spacing="5" fill="#dce5ff">${xmlEscape(brandLabel)}</text>
-  ${titleMarkup}${subtitleMarkup}${visual}
-  <rect x="${width * .09}" y="${footerY - 34}" width="${width * .82}" height="2" fill="#ffffff" opacity=".22"/><text x="${width * .09}" y="${footerY + 10}" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 19 : 22}" font-weight="700" letter-spacing="2" fill="#ffffff">${xmlEscape(item.platform ? `MADE FOR ${prettyPlatform(item.platform).toUpperCase()}` : "IDEAS WORTH SHARING")}</text>
-  <text x="${width * .91}" y="${footerY + 10}" text-anchor="end" font-family="Arial,Helvetica,sans-serif" font-size="${compact ? 17 : 20}" fill="#dbeafe">SOCIALOPS</text>
-  <circle cx="${width * .91}" cy="${height * .12}" r="${compact ? 9 : 13}" fill="${accent2}"/><circle cx="${width * .87}" cy="${height * .12}" r="${compact ? 4 : 6}" fill="#fff"/>
-  ${direction ? `<desc>${xmlEscape(direction)}</desc>` : ""}</svg>`;
-}
+const WORKSPACE_STYLES = `
+.so-app{min-height:100vh;background:#080d19;color:#e8edf7;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex}
+.so-sidebar{width:250px;flex:0 0 250px;background:#0c1424;border-right:1px solid #1d2a40;padding:22px 14px;display:flex;flex-direction:column;gap:22px;min-height:100vh}
+.so-sidebar-top{display:flex;align-items:center;justify-content:space-between;padding:0 8px}.so-workspace-name{color:#9aabc4;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:4px 8px 0}
+.so-nav-group{margin-top:8px}.so-nav-label{font-size:10px;letter-spacing:.16em;color:#6f819d;font-weight:800;padding:10px 12px}.so-nav-item{width:100%;display:flex;align-items:center;gap:11px;border:0;background:transparent;color:#aebbd0;padding:10px 12px;border-radius:10px;text-align:left;cursor:pointer;font:inherit;font-size:13px;margin:2px 0}.so-nav-item:hover,.so-nav-item.active{background:#182741;color:#fff}.so-nav-item.active{box-shadow:inset 3px 0 #8b7cff}.so-sidebar-bottom{margin-top:auto;border-top:1px solid #1d2a40;padding-top:15px}.so-app-main{min-width:0;flex:1}.so-app-topbar{height:72px;border-bottom:1px solid #1d2a40;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:rgba(10,16,30,.86);position:sticky;top:0;z-index:10;backdrop-filter:blur(12px)}
+.so-top-title{font-weight:750;font-size:17px}.so-top-meta{color:#92a2bb;font-size:12px;margin-top:3px}.so-app-content{max-width:1400px;padding:28px 30px 60px;margin:0 auto}.so-app-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:22px}.so-app-header h1{font-size:26px;letter-spacing:-.035em;margin:0 0 7px}.so-app-header p{color:#93a4be;margin:0;max-width:720px;line-height:1.6;font-size:13px}
+.so-panel{border:1px solid #23334d;background:linear-gradient(145deg,rgba(19,31,52,.92),rgba(12,21,37,.96));border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.12)}.so-grid{display:grid;gap:16px}.so-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}.so-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}.so-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}.so-stat-label{color:#90a1bc;font-size:12px}.so-stat-value{font-size:27px;font-weight:800;margin-top:8px;letter-spacing:-.04em}.so-stat-foot{color:#8293ad;font-size:11px;margin-top:5px}.so-section-title{font-weight:750;margin:0 0 14px;font-size:15px}.so-row{display:flex;align-items:center;gap:10px}.so-wrap{flex-wrap:wrap}.so-between{justify-content:space-between}.so-muted{color:#8fa0ba}.so-small{font-size:11px;line-height:1.5}.so-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #344968;border-radius:10px;padding:10px 13px;background:#15243b;color:#eaf0fc;font:inherit;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}.so-button:hover{border-color:#8d82ff;transform:translateY(-1px)}.so-button:disabled{opacity:.55;cursor:not-allowed;transform:none}.so-primary{background:linear-gradient(120deg,#7064e8,#4e80e9);border-color:transparent;color:white}.so-secondary{background:#14233a}.so-quiet{background:transparent;border-color:transparent;color:#b6c3d8}.so-danger{border-color:#633847;background:#311b29;color:#ffb9c7}.so-full{width:100%}.so-large{padding:13px 17px;font-size:13px}.so-icon-button{width:34px;height:34px;display:inline-grid;place-items:center;background:#14233a;color:#c6d2e5;border:1px solid #30435e;border-radius:9px;cursor:pointer}.so-field{display:grid;gap:7px;margin:12px 0}.so-field label,.so-label{font-size:12px;color:#afbdd2;font-weight:650}.so-field input,.so-field textarea,.so-field select,.so-input{width:100%;box-sizing:border-box;background:#0b1526;border:1px solid #2b3e5c;border-radius:9px;color:#edf3ff;padding:11px 12px;font:inherit;font-size:13px;outline:none}.so-field input:focus,.so-field textarea:focus,.so-field select:focus,.so-input:focus{border-color:#8b80ff;box-shadow:0 0 0 3px rgba(139,128,255,.12)}.so-field textarea{resize:vertical;min-height:100px;line-height:1.55}.so-field select option{background:#0b1526}.so-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:30px;background:#1c3150;color:#b9c9e5;font-size:10px;font-weight:800;letter-spacing:.04em}.so-pill.good{background:#15392f;color:#8ce1bf}.so-pill.warn{background:#3d3020;color:#ffd18a}.so-pill.bad{background:#43232c;color:#ffadbb}.so-list{display:grid;gap:10px}.so-list-item{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border:1px solid #243650;background:rgba(10,20,36,.55);padding:14px;border-radius:12px}.so-list-item h3{font-size:13px;margin:0 0 6px}.so-list-item p{font-size:12px;color:#9aabc2;line-height:1.55;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.so-empty{padding:28px;text-align:center;color:#8fa0ba;border:1px dashed #30435e;border-radius:12px;font-size:13px}.so-alert{padding:12px 14px;border-radius:10px;margin-bottom:16px;font-size:12px;line-height:1.55}.so-alert.error{background:#3a1f2a;border:1px solid #683448;color:#ffc0cd}.so-alert.success{background:#16362f;border:1px solid #24624c;color:#a4f0cf}.so-progress{height:7px;background:#1b2a41;border-radius:20px;overflow:hidden}.so-progress span{height:100%;display:block;background:linear-gradient(90deg,#8b7cff,#46c7c4);border-radius:20px}.so-tabs{display:flex;gap:6px;flex-wrap:wrap}.so-tabs button{border:1px solid #2c3f5a;border-radius:8px;padding:7px 10px;background:transparent;color:#9eafc8;font-size:11px;cursor:pointer}.so-tabs button.active{background:#26365a;color:#fff;border-color:#796fed}.so-output-text{white-space:pre-wrap;line-height:1.65;font-size:12px;color:#c8d4e7}.so-chart-bars{height:140px;display:flex;align-items:flex-end;gap:10px;padding:12px 4px 2px}.so-chart-bar{flex:1;min-width:8px;background:linear-gradient(180deg,#8b80ff,#3e8bd8);border-radius:7px 7px 2px 2px;position:relative}.so-chart-labels{display:flex;justify-content:space-around;color:#7f91ad;font-size:10px}.so-form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.so-divider{height:1px;background:#23334d;margin:18px 0}.so-mobile-menu{display:none}.so-brand{display:flex;align-items:center;gap:9px;background:none;border:0;color:#eff3ff;font-size:17px;font-weight:800;cursor:pointer}.so-brand-mark{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:linear-gradient(135deg,#8c7bff,#3ca9c9);color:white;font-weight:900}.so-spin{animation:so-spin 1s linear infinite}@keyframes so-spin{to{transform:rotate(360deg)}}
+.so-bootstrap{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 15% 10%,#172348,transparent 36%),#080d19;color:#edf2fb}.so-bootstrap-card{width:min(560px,100%)}.so-bootstrap-card h1{font-size:28px;margin:18px 0 8px}.so-bootstrap-card>p{color:#94a6c0;font-size:13px;line-height:1.6}
+@media(max-width:1100px){.so-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}.so-sidebar{width:220px;flex-basis:220px}.so-app-content{padding:22px}}
+@media(max-width:760px){.so-app{display:block}.so-sidebar{display:none;position:fixed;z-index:30;inset:0 auto 0 0;width:270px;box-shadow:20px 0 50px #0009}.so-sidebar.open{display:flex}.so-mobile-menu{display:inline-grid}.so-app-topbar{padding:0 16px;height:64px}.so-app-content{padding:18px 14px 44px}.so-app-header{display:block}.so-app-header>.so-row{margin-top:14px}.so-grid-2,.so-grid-3,.so-grid-4{grid-template-columns:1fr}.so-list-item{display:block}.so-list-item>.so-row{margin-top:12px}.so-public-header{padding:12px 16px}.so-public-nav{display:none}.so-header-actions .so-quiet{display:none}.so-hero,.so-demo-grid,.so-bottom-cta{grid-template-columns:1fr!important}.so-hero{padding-top:42px!important}.so-hero-visual{min-height:300px}.so-module-grid,.so-pricing-grid{grid-template-columns:1fr!important}.so-public-footer{display:grid;gap:14px}.so-public-footer>div{flex-wrap:wrap}.so-inner-page h1,.so-hero h1{font-size:36px!important}}
+`;
 
-function downloadPoster(svg, filename, asPng = false) {
-  if (!svg) return;
-  const safeName = (filename || "socialops-poster").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "socialops-poster";
-  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-  if (!asPng) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = `${safeName}.svg`; a.click(); URL.revokeObjectURL(url);
-    return;
-  }
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.onload = () => {
-    const canvas = document.createElement("canvas"); canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d"); ctx.drawImage(img, 0, 0);
-    URL.revokeObjectURL(url);
-    canvas.toBlob((png) => {
-      if (!png) return;
-      const pngUrl = URL.createObjectURL(png); const a = document.createElement("a");
-      a.href = pngUrl; a.download = `${safeName}.png`; a.click(); URL.revokeObjectURL(pngUrl);
-    }, "image/png");
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); };
-  img.src = url;
-}
-
-function App({ onBackToSite }) {
-  const [workspaceId, setWorkspaceId] = useState(() => localStorage.getItem("socialops.workspace") || "");
-  const [workspaceName, setWorkspaceName] = useState("My Workspace");
-  const [organizationName, setOrganizationName] = useState("My Organization");
-  const [page, setPage] = useState("Overview");
-
-  const [data, setData] = useState(emptyWorkspaceData);
+function useWorkspaceData(workspaceId) {
+  const [data, setData] = useState(EMPTY_DATA);
   const [loading, setLoading] = useState(false);
-  const [bootstrapping, setBootstrapping] = useState(false);
   const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    if (!workspaceId) { setData(EMPTY_DATA); return; }
+    setLoading(true);
+    setError("");
+    const sources = [
+      ["summary", "summary", {}], ["content", "content", []], ["accounts", "accounts", []],
+      ["calendar", "calendar", []], ["approvals", "approvals", []], ["runs", "agents/runs", []],
+      ["inbox", "inbox", []], ["analytics", "analytics", []], ["competitors", "competitors", []],
+      ["automations", "automations", []]
+    ];
+    const results = await Promise.allSettled(sources.map(([, endpoint]) => apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/${endpoint}`)));
+    const next = { ...EMPTY_DATA };
+    const failures = [];
+    results.forEach((result, index) => {
+      const [key, , fallback] = sources[index];
+      if (result.status === "fulfilled") {
+        next[key] = Array.isArray(fallback) ? getArray(result.value) : (result.value && typeof result.value === "object" ? result.value : fallback);
+      } else {
+        next[key] = fallback;
+        failures.push(`${key}: ${result.reason?.message || "failed to load"}`);
+      }
+    });
+    setData(next);
+    if (failures.length) setError(`Some workspace data could not be loaded. ${failures.join(" · ")}`);
+    setLoading(false);
+  }, [workspaceId]);
+  useEffect(() => { load(); }, [load]);
+  return { data, setData, loading, error, setError, load };
+}
+
+function WorkspaceApp({ navigate, onBackToSite, onOpenPricing }) {
+  const [workspaceId, setWorkspaceId] = useState(() => localStorage.getItem("socialops.workspace") || "");
+  const [organizationName, setOrganizationName] = useState(localStorage.getItem("socialops.organization_name") || "My Organization");
+  const [workspaceName, setWorkspaceName] = useState(localStorage.getItem("socialops.workspace_name") || "My Workspace");
+  const [websiteSeed, setWebsiteSeed] = useState("");
+  const [bootstrapping, setBootstrapping] = useState(false);
+  const [page, setPage] = useState("Overview");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const [search, setSearch] = useState("");
+  const noticeTimer = useRef(null);
+  const { data, setData, loading, error, setError, load } = useWorkspaceData(workspaceId);
+
+  const [brand, setBrand] = useState({ voice: "", audience: "", guidelines: "", primaryColor: "#7568ed", secondaryColor: "#35b8c8" });
+  const [brandBusy, setBrandBusy] = useState(false);
+  const [agentUsage, setAgentUsage] = useState({ totalUnits: 0, limitUnits: 10, byAction: [] });
   const [showComposer, setShowComposer] = useState(false);
   const [editingContentId, setEditingContentId] = useState("");
-  const [selectedContent, setSelectedContent] = useState(null);
-
-  // Content & Schedule state
-  const [draft, setDraft] = useState({ title: "", body: "", platform: "" });
-  const [scheduleForm, setScheduleForm] = useState({ contentItemId: "", socialAccountId: "", scheduledAt: "" });
-
-  // Social Accounts state
-  const [selectedPlatform, setSelectedPlatform] = useState("");
-  const [accountName, setAccountName] = useState("");
-  const [accountProfileUrl, setAccountProfileUrl] = useState("");
-  const [growthObjective, setGrowthObjective] = useState("Grow a relevant audience, strengthen brand recognition and generate qualified enquiries.");
-  const [growthBusy, setGrowthBusy] = useState(false);
-
-  // AI Agents state
+  const [draft, setDraft] = useState({ title: "", body: "", platform: "LINKEDIN" });
+  const [composerBusy, setComposerBusy] = useState(false);
+  const [composerAiBusy, setComposerAiBusy] = useState(false);
+  const [repurposeForm, setRepurposeForm] = useState({ source: "", sourceType: "brief", platforms: ["LINKEDIN", "INSTAGRAM", "X"], objective: "Build awareness and qualified engagement" });
+  const [repurposeBusy, setRepurposeBusy] = useState(false);
   const [agentRole, setAgentRole] = useState("Content Strategist");
   const [agentProvider, setAgentProvider] = useState("gemini");
   const [agentTask, setAgentTask] = useState("");
-  const [repurposeForm, setRepurposeForm] = useState({ source: "", sourceType: "brief", platforms: ["LINKEDIN", "INSTAGRAM", "X"], objective: "Build awareness and qualified engagement" });
-  const [repurposeBusy, setRepurposeBusy] = useState(false);
-  const [agentUsage, setAgentUsage] = useState({ totalUnits: 0, byAction: [] });
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentResult, setAgentResult] = useState("");
+  const [governanceResult, setGovernanceResult] = useState(null);
   const [triageResults, setTriageResults] = useState({});
-  const [trendSignals, setTrendSignals] = useState("");
+  const [triageBusyId, setTriageBusyId] = useState("");
+  const [inboxFilter, setInboxFilter] = useState("ALL");
+  const [scheduleForm, setScheduleForm] = useState({ contentItemId: "", socialAccountId: "", scheduledAt: "" });
   const [strategicResult, setStrategicResult] = useState("");
   const [strategicBusy, setStrategicBusy] = useState(false);
-
-  // Inbox state
-  const [inboxFilter, setInboxFilter] = useState("ALL");
-  const [inboxForm, setInboxForm] = useState({ platform: "INSTAGRAM", author: "", message: "" });
-
-  // Analytics state
-  const [analyticsPlatformFilter, setAnalyticsPlatformFilter] = useState("ALL");
-  const [metricForm, setMetricForm] = useState({ platform: "", metric: "Impressions", value: "" });
-
-  // Competitor Research state
-  const [competitorForm, setCompetitorForm] = useState({
-    name: "",
-    platform: "LINKEDIN",
-    handle: "",
-    profileUrl: "",
-    followers: "",
-    notes: "",
-  });
-
-  // Automations state
-  const [ruleForm, setRuleForm] = useState({
-    name: "",
-    trigger: "CONTENT_CREATED",
-    action: "REQUEST_APPROVAL",
-    agentTask: "",
-  });
-
-  // Brand & Workspace state
-  const [brand, setBrand] = useState({ voice: "", audience: "", guidelines: "" });
-  const [workspaceSettings, setWorkspaceSettings] = useState({
-    organizationName: "My Organization",
-    workspaceName: "My Workspace",
-    apiUrl: API,
-  });
-
-  // Local operational logs for Listening, Campaigns, and Team
-  const [listeningQuery, setListeningQuery] = useState("");
-  const [listeningPlatform, setListeningPlatform] = useState("ALL");
-  const [campaigns, setCampaigns] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("socialops.campaigns") || "[]"); } catch { return []; }
-  });
-  const [campaignForm, setCampaignForm] = useState({ name: "", objective: "", channel: "LINKEDIN", status: "ACTIVE" });
-  const [teamMembers, setTeamMembers] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("socialops.team") || "[]"); } catch { return []; }
-  });
+  const [trendSignals, setTrendSignals] = useState("");
+  const [search, setSearch] = useState("");
+  const [campaigns, setCampaigns] = useState(() => readLocalArray("socialops.campaigns"));
+  const [campaignForm, setCampaignForm] = useState({ name: "", objective: "", channel: "LINKEDIN" });
+  const [team, setTeam] = useState(() => readLocalArray("socialops.team"));
   const [teamForm, setTeamForm] = useState({ name: "", email: "", role: "Editor" });
+  const [selectedContent, setSelectedContent] = useState(null);
+
+  const activeAccounts = useMemo(() => data.accounts.filter((account) => account && account.isActive !== false && account.isDevelopment !== true), [data.accounts]);
+  const pendingApprovals = useMemo(() => data.approvals.filter((item) => !["APPROVED", "REJECTED", "PUBLISHED"].includes(String(item.status || "").toUpperCase())), [data.approvals]);
+  const filteredInbox = useMemo(() => data.inbox.filter((item) => inboxFilter === "ALL" || String(item.status || item.intent || "").toUpperCase().includes(inboxFilter)), [data.inbox, inboxFilter]);
+  const filteredContent = useMemo(() => data.content.filter((item) => `${item.title || ""} ${item.body || ""} ${item.platform || ""}`.toLowerCase().includes(search.toLowerCase())), [data.content, search]);
 
   useEffect(() => {
     document.title = `${page} — SocialOps AI Workspace`;
   }, [page]);
-
-  useEffect(() => {
-    try { localStorage.setItem("socialops.campaigns", JSON.stringify(campaigns)); } catch { }
-  }, [campaigns]);
-
-  useEffect(() => {
-    try { localStorage.setItem("socialops.team", JSON.stringify(teamMembers)); } catch { }
-  }, [teamMembers]);
-
-  const flash = useCallback((message) => {
-    setNotice(message);
-    window.setTimeout(() => setNotice(""), 4000);
-  }, []);
-
-  const load = useCallback(async () => {
-    if (!workspaceId) return;
-    setLoading(true);
-    setError("");
-
-    const sources = [
-      ["summary", "summary", {}],
-      ["content", "content", []],
-      ["accounts", "accounts", []],
-      ["calendar", "calendar", []],
-      ["approvals", "approvals", []],
-      ["runs", "agents/runs", []],
-      ["inbox", "inbox", []],
-      ["analytics", "analytics", []],
-      ["competitors", "competitors", []],
-      ["automations", "automations", []],
-    ];
-
-    const results = await Promise.allSettled(
-      sources.map(([, endpoint]) => request(`/workspaces/${workspaceId}/${endpoint}`))
-    );
-
-    const next = { ...emptyWorkspaceData };
-    const failures = [];
-
-    results.forEach((result, index) => {
-      const [key, , fallback] = sources[index];
-      if (result.status === "fulfilled") {
-        if (Array.isArray(fallback)) {
-          next[key] = Array.isArray(result.value) ? result.value : fallback;
-        } else {
-          next[key] = result.value && typeof result.value === "object" ? result.value : fallback;
-        }
-      } else {
-        next[key] = fallback;
-        failures.push(`${key}: ${result.reason.message}`);
-      }
-    });
-
-    setData(next);
-    if (failures.length) setError(`Some workspace data could not load. ${failures.join(" · ")}`);
-    setLoading(false);
-  }, [workspaceId]);
-
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
+  useEffect(() => { try { localStorage.setItem("socialops.campaigns", JSON.stringify(campaigns)); } catch { /* ignore */ } }, [campaigns]);
+  useEffect(() => { try { localStorage.setItem("socialops.team", JSON.stringify(team)); } catch { /* ignore */ } }, [team]);
 
   useEffect(() => {
     if (!workspaceId) return;
-    request(`/workspaces/${workspaceId}/agent-usage`).then(setAgentUsage).catch(() => {});
+    apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/brand`).then((value) => setBrand((old) => ({ ...old, ...(value || {}) }))).catch(() => {});
+    apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agent-usage`).then((value) => setAgentUsage((old) => ({ ...old, ...(value || {}) }))).catch(() => {});
   }, [workspaceId, data.runs.length]);
 
   useEffect(() => {
     if (!workspaceId) return;
-    request(`/workspaces/${workspaceId}/brand`)
-      .then((value) => setBrand(value || { voice: "", audience: "", guidelines: "" }))
-      .catch(() => { });
+    try {
+      const raw = localStorage.getItem("socialops.seed_draft");
+      if (!raw) return;
+      const seeded = JSON.parse(raw);
+      localStorage.removeItem("socialops.seed_draft");
+      setDraft({ title: seeded.title || "Draft from SocialOps demo", body: seeded.body || "", platform: seeded.platform || "LINKEDIN" });
+      setShowComposer(true);
+      setPage("Content Studio");
+    } catch { /* ignore malformed seed */ }
   }, [workspaceId]);
+
+  const flash = useCallback((message) => {
+    setNotice(message);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(""), 4000);
+  }, []);
 
   async function createWorkspace(event) {
     event.preventDefault();
     setBootstrapping(true);
     setError("");
     try {
-      const result = await request("/bootstrap", {
+      const result = await apiRequest("/bootstrap", {
         method: "POST",
-        body: JSON.stringify({ organizationName, workspaceName }),
+        body: JSON.stringify({ organizationName: organizationName.trim(), workspaceName: workspaceName.trim(), websiteUrl: websiteSeed.trim() || undefined })
       });
-      localStorage.setItem("socialops.workspace", result.workspace.id);
-      localStorage.setItem("socialops.organization", result.organizationId);
-      setWorkspaceId(result.workspace.id);
-      setWorkspaceSettings((prev) => ({ ...prev, organizationName, workspaceName }));
-      flash("Your SocialOps workspace is ready.");
-    } catch (e) {
-      setError(e.message);
+      const newWorkspaceId = result?.workspace?.id || result?.workspaceId || result?.id;
+      if (!newWorkspaceId) throw new Error("Workspace creation succeeded but the API response did not include a workspace ID.");
+      const orgId = result?.organizationId || result?.organization?.id || "";
+      localStorage.setItem("socialops.workspace", String(newWorkspaceId));
+      if (orgId) localStorage.setItem("socialops.organization", String(orgId));
+      localStorage.setItem("socialops.organization_name", organizationName.trim());
+      localStorage.setItem("socialops.workspace_name", workspaceName.trim());
+      setWorkspaceId(String(newWorkspaceId));
+      if (websiteSeed.trim()) {
+        const starterBrand = {
+          voice: `Clear, helpful and customer-focused. Reflect the positioning of ${workspaceName}.`,
+          audience: `Customers and decision-makers relevant to ${workspaceName}.`,
+          guidelines: `Use ${websiteSeed.trim()} as a source for brand facts. Avoid unsupported claims and generic filler.`,
+          primaryColor: "#7568ed", secondaryColor: "#35b8c8"
+        };
+        apiRequest(`/workspaces/${encodeURIComponent(newWorkspaceId)}/brand`, { method: "PUT", body: JSON.stringify(starterBrand) }).then(() => setBrand(starterBrand)).catch(() => {});
+      }
+      flash("Your workspace is ready. Add your brand context and connect your social accounts.");
+    } catch (err) {
+      setError(err.message || "Could not create your workspace.");
     } finally {
       setBootstrapping(false);
     }
   }
 
-  async function createDraft(event) {
+  async function saveDraft(event) {
     event.preventDefault();
+    if (!draft.title.trim() && !draft.body.trim()) { setError("Add a title or body before saving."); return; }
+    setComposerBusy(true);
+    setError("");
+    const payload = { title: draft.title.trim() || "Untitled post", body: draft.body.trim(), platform: draft.platform || null };
     try {
-      const payload = {
-        title: draft.title,
-        body: draft.body,
-        ...(draft.platform ? { platform: draft.platform } : { platform: null }),
-      };
       if (editingContentId) {
-        await request(`/content/${editingContentId}`, { method: "PATCH", body: JSON.stringify(payload) });
+        await apiRequest(`/content/${encodeURIComponent(editingContentId)}`, { method: "PATCH", body: JSON.stringify(payload) });
       } else {
-        await request(`/workspaces/${workspaceId}/content`, { method: "POST", body: JSON.stringify(payload) });
+        await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/content`, { method: "POST", body: JSON.stringify(payload) });
       }
-      setDraft({ title: "", body: "", platform: "" });
+      setDraft({ title: "", body: "", platform: "LINKEDIN" });
       setEditingContentId("");
       setShowComposer(false);
       await load();
       flash(editingContentId ? "Content updated." : "Draft saved to your content library.");
-    } catch (e) {
-      setError(e.message);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setComposerBusy(false);
     }
   }
 
-  function editContent(item) {
-    setDraft({ title: item.title || "", body: item.body || "", platform: item.platform || "" });
-    setEditingContentId(item.id);
-    setSelectedContent(null);
-    setShowComposer(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  async function generateContentVisual(item) {
+  async function enhanceDraft(mode) {
+    if (!draft.body.trim() && !draft.title.trim()) { setError("Write a rough title or note first."); return; }
+    setComposerAiBusy(true);
+    setError("");
+    const prompts = {
+      hook: `Rewrite this ${draft.platform || "social media"} post with three strong opening hook options, then provide one polished version. Preserve facts.\nTitle: ${draft.title}\nDraft: ${draft.body}`,
+      polish: `Improve this post for ${draft.platform || "social media"} using the saved brand voice, audience and guidelines. Make it clear, useful and natural. Preserve facts.\nTitle: ${draft.title}\nDraft: ${draft.body}`,
+      shorten: `Shorten this post for ${draft.platform || "social media"}. Keep the central message and make the wording concise.\n${draft.body || draft.title}`
+    };
     try {
-      const visualSvg = createBrandedPoster(item, brand);
-      const updated = await request(`/content/${item.id}/visual`, {
-        method: "PUT",
-        body: JSON.stringify({ visualSvg }),
-      });
-      setSelectedContent(updated);
-      setData((prev) => ({ ...prev, content: prev.content.map((entry) => entry.id === updated.id ? updated : entry) }));
-      flash("Animated branded visual created and saved. Download SVG to preserve motion; PNG is a still image.");
-    } catch (e) { setError(e.message); }
-  }
-
-  async function publishNow(item) {
-    const account = activeAccounts.find((a) => a.platform === item.platform && !a.isDevelopment && a.isActive)
-      || activeAccounts.find((a) => !a.isDevelopment && a.isActive);
-    if (!account) {
-      setError("No authorized publishing account is connected. Open Social Accounts and complete the platform authorization first; adding a handle alone does not grant publishing access.");
-      return;
+      const result = await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agents/run`, { method: "POST", body: JSON.stringify({ agent: "Copywriter", task: prompts[mode], provider: agentProvider }) });
+      const text = typeof result?.result === "string" ? result.result : (result?.result?.text || result?.text || result?.output || "");
+      if (!text) throw new Error("The agent returned no content.");
+      setDraft((old) => ({ ...old, body: text }));
+      flash("Draft updated with the AI result. Review before saving or publishing.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setComposerAiBusy(false);
     }
+  }
+
+  async function runRepurpose(event) {
+    event.preventDefault();
+    if (!repurposeForm.source.trim()) { setError("Add a source asset or brief to repurpose."); return; }
+    if (!repurposeForm.platforms.length) { setError("Select at least one destination platform."); return; }
+    setRepurposeBusy(true);
+    setError("");
     try {
-      const scheduledAt = new Date(Date.now() + 60_000).toISOString();
-      await request(`/workspaces/${workspaceId}/schedule`, {
-        method: "POST",
-        body: JSON.stringify({ contentItemId: item.id, socialAccountId: account.id, scheduledAt }),
-      });
+      const result = await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agents/repurpose`, { method: "POST", body: JSON.stringify(repurposeForm) });
+      const created = getArray(result?.drafts).length || Number(result?.created || 0);
       await load();
-      setSelectedContent(null);
-      setPage("Publishing Calendar");
-      flash("Post added to the publishing queue. It will publish when the worker processes it.");
-    } catch (e) { setError(e.message); }
+      setRepurposeForm((old) => ({ ...old, source: "" }));
+      flash(created ? `${created} platform-specific draft(s) created.` : "Repurposing completed. Check your content library.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRepurposeBusy(false);
+    }
+  }
+
+  async function runGovernance(item) {
+    setGovernanceResult({ id: item.id, loading: true, text: "" });
+    try {
+      const result = await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agents/governance`, { method: "POST", body: JSON.stringify({ contentId: item.id }) });
+      const output = typeof result?.result === "string" ? result.result : JSON.stringify(result?.result || result, null, 2);
+      setGovernanceResult({ id: item.id, loading: false, text: output || "Governance check completed." });
+      await load();
+    } catch (err) {
+      setGovernanceResult(null);
+      setError(err.message);
+    }
   }
 
   async function requestApproval(contentId) {
     try {
-      await request(`/content/${contentId}/request-approval`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
+      await apiRequest(`/content/${encodeURIComponent(contentId)}/request-approval`, { method: "POST", body: JSON.stringify({}) });
       await load();
-      flash("Submitted for approval.");
-    } catch (e) {
-      setError(e.message);
-    }
+      flash("Content submitted for approval.");
+    } catch (err) { setError(err.message); }
   }
 
   async function schedulePost(event) {
     event.preventDefault();
+    if (!scheduleForm.contentItemId || !scheduleForm.socialAccountId || !scheduleForm.scheduledAt) { setError("Choose a post, an authorized account and a publish date."); return; }
+    const scheduledAt = new Date(scheduleForm.scheduledAt);
+    if (Number.isNaN(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) { setError("Choose a future publish date and time."); return; }
     try {
-      const isoDate = scheduleForm.scheduledAt ? new Date(scheduleForm.scheduledAt).toISOString() : "";
-      await request(`/workspaces/${workspaceId}/schedule`, {
-        method: "POST",
-        body: JSON.stringify({
-          contentItemId: scheduleForm.contentItemId,
-          socialAccountId: scheduleForm.socialAccountId,
-          scheduledAt: isoDate,
-        }),
-      });
+      await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/schedule`, { method: "POST", body: JSON.stringify({ contentItemId: scheduleForm.contentItemId, socialAccountId: scheduleForm.socialAccountId, scheduledAt: scheduledAt.toISOString() }) });
       setScheduleForm({ contentItemId: "", socialAccountId: "", scheduledAt: "" });
       await load();
-      flash("Post scheduled to publishing calendar.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function runRepurpose(e) {
-    e.preventDefault();
-    if (!repurposeForm.source.trim() || !repurposeForm.platforms.length) return;
-    setRepurposeBusy(true);
-    try {
-      const result = await request(`/workspaces/${workspaceId}/agents/repurpose`, { method: "POST", body: JSON.stringify(repurposeForm) });
-      flash(`${result.drafts.length} platform-native drafts created and saved for review.`);
-      setRepurposeForm({ ...repurposeForm, source: "" });
-      await load();
-    } catch (err) { setError(err.message); }
-    finally { setRepurposeBusy(false); }
-  }
-
-  async function runGovernance(content) {
-    try {
-      const result = await request(`/workspaces/${workspaceId}/agents/governance`, { method: "POST", body: JSON.stringify({ contentId: content.id }) });
-      window.alert(`Governance review\n\n${result.result}`);
-      await load();
+      flash("Post added to the publishing calendar.");
     } catch (err) { setError(err.message); }
   }
 
   async function triageInboxItem(item) {
+    setTriageBusyId(String(item.id));
     try {
-      const result = await request(`/workspaces/${workspaceId}/agents/triage-inbox`, { method: "POST", body: JSON.stringify({ interactionId: item.id }) });
-      setTriageResults(prev => ({ ...prev, [item.id]: result.result }));
+      const result = await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agents/triage-inbox`, { method: "POST", body: JSON.stringify({ interactionId: item.id }) });
+      setTriageResults((old) => ({ ...old, [item.id]: result?.result || result?.summary || "Triage completed." }));
       await load();
     } catch (err) { setError(err.message); }
+    finally { setTriageBusyId(""); }
+  }
+
+  async function runAgent(event) {
+    event.preventDefault();
+    if (!agentTask.trim()) { setError("Describe the task for your agent."); return; }
+    setAgentBusy(true);
+    setAgentResult("");
+    try {
+      const result = await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agents/run`, { method: "POST", body: JSON.stringify({ agent: agentRole, task: agentTask.trim(), provider: agentProvider }) });
+      const output = typeof result?.result === "string" ? result.result : (result?.result?.text || result?.text || JSON.stringify(result?.result || result, null, 2));
+      setAgentResult(output || "Agent task completed.");
+      await load();
+      apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agent-usage`).then(setAgentUsage).catch(() => {});
+    } catch (err) { setError(err.message); }
+    finally { setAgentBusy(false); }
   }
 
   async function runStrategicAgent(kind) {
-    setStrategicBusy(true); setStrategicResult("");
+    setStrategicBusy(true);
+    setStrategicResult("");
+    const endpoint = kind === "calendar" ? "optimize-calendar" : "trend-crisis";
+    const body = kind === "calendar" ? { lookbackDays: 30 } : { signals: trendSignals, mode: "BOTH" };
     try {
-      const path = kind === "calendar" ? "optimize-calendar" : "trend-crisis";
-      const body = kind === "calendar" ? { lookbackDays: 30 } : { signals: trendSignals, mode: "BOTH" };
-      const result = await request(`/workspaces/${workspaceId}/agents/${path}`, { method: "POST", body: JSON.stringify(body) });
-      setStrategicResult(result.result || "Completed.");
+      const result = await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agents/${endpoint}`, { method: "POST", body: JSON.stringify(body) });
+      setStrategicResult(typeof result?.result === "string" ? result.result : JSON.stringify(result?.result || result, null, 2));
       await load();
     } catch (err) { setError(err.message); }
     finally { setStrategicBusy(false); }
   }
 
-  async function shareApproval(id) {
+  async function saveBrand(event) {
+    event.preventDefault();
+    setBrandBusy(true);
     try {
-      const result = await request(`/approvals/${id}/share`, { method: "POST", body: JSON.stringify({}) });
-      await navigator.clipboard?.writeText(result.url);
-      flash("Client approval link copied. It expires in 7 days.");
+      await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/brand`, { method: "PUT", body: JSON.stringify(brand) });
+      flash("Brand Brain saved.");
+    } catch (err) { setError(err.message); }
+    finally { setBrandBusy(false); }
+  }
+
+  function editContent(item) {
+    setDraft({ title: item.title || "", body: item.body || "", platform: item.platform || "LINKEDIN" });
+    setEditingContentId(String(item.id));
+    setSelectedContent(null);
+    setShowComposer(true);
+    setPage("Content Studio");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function createContentVisual(item) {
+    try {
+      const visualSvg = createPosterSvg(item, { ...brand, name: workspaceName });
+      const updated = await apiRequest(`/content/${encodeURIComponent(item.id)}/visual`, { method: "PUT", body: JSON.stringify({ visualSvg }) });
+      const normalized = updated?.id ? updated : { ...item, visualSvg };
+      setData((old) => ({ ...old, content: old.content.map((entry) => String(entry.id) === String(item.id) ? { ...entry, ...normalized, visualSvg } : entry) }));
+      setSelectedContent({ ...item, ...normalized, visualSvg });
+      flash("Branded visual generated and saved.");
     } catch (err) { setError(err.message); }
   }
 
-  async function submitAgent(event) {
-    event.preventDefault();
+  async function publishNow(item) {
+    const account = activeAccounts.find((entry) => String(entry.platform).toUpperCase() === String(item.platform).toUpperCase()) || activeAccounts[0];
+    if (!account) { setError("No authorized publishing account is connected. Open Social Accounts and complete platform authorization first."); return; }
     try {
-      await request(`/workspaces/${workspaceId}/agents/run`, {
-        method: "POST",
-        body: JSON.stringify({ agent: agentRole, task: agentTask, provider: agentProvider }),
-      });
-      setAgentTask("");
+      await apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/schedule`, { method: "POST", body: JSON.stringify({ contentItemId: item.id, socialAccountId: account.id, scheduledAt: new Date(Date.now() + 2 * 60 * 1000).toISOString() }) });
       await load();
-      flash("Agent task executed.");
-    } catch (e) {
-      setError(e.message);
-    }
+      setSelectedContent(null);
+      setPage("Publishing Calendar");
+      flash("Post added to the publishing queue. Check account and platform requirements before it goes live.");
+    } catch (err) { setError(err.message); }
   }
 
-  async function launchGrowthPlan(event) {
-    event.preventDefault();
-    if (!growthObjective.trim()) return;
-    setGrowthBusy(true);
-    setError("");
-    try {
-      const result = await request(`/workspaces/${workspaceId}/growth/launch`, {
-        method: "POST",
-        body: JSON.stringify({ objective: growthObjective.trim(), provider: agentProvider, posts: 7 }),
-      });
-      await load();
-      setPage("Content Studio");
-      flash(`Growth sprint created: ${result.plan?.generatedDrafts || result.drafts?.length || 0} original drafts saved for review.`);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setGrowthBusy(false);
-    }
-  }
-
-  async function approvalDecision(id, decision) {
-    try {
-      await request(`/approvals/${id}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ decision }),
-      });
-      await load();
-      flash(`Content ${decision.toLowerCase()}.`);
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function saveBrand(event) {
-    event.preventDefault();
-    try {
-      await request(`/workspaces/${workspaceId}/brand`, {
-        method: "PUT",
-        body: JSON.stringify(brand),
-      });
-      flash("Brand profile saved.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function connectSocialAccount(event) {
-    event.preventDefault();
-    if (!selectedPlatform || !accountName.trim()) return;
-    try {
-      await request(`/workspaces/${workspaceId}/accounts/register-handle`, {
-        method: "POST",
-        body: JSON.stringify({ platform: selectedPlatform, accountName: accountName.trim(), profileUrl: accountProfileUrl.trim() }),
-      });
-      setAccountName("");
-      setAccountProfileUrl("");
-      await load();
-      flash(`${prettyPlatform(selectedPlatform)} profile added. Authorize the platform to enable publishing.`);
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function toggleSocialAccount(account) {
-    try {
-      await request(`/workspaces/${workspaceId}/accounts/${account.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ isActive: !account.isActive }),
-      });
-      await load();
-      flash(`${account.accountName} ${!account.isActive ? "activated" : "disconnected"}.`);
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function createInboxMessage(event) {
-    event.preventDefault();
-    try {
-      await request(`/workspaces/${workspaceId}/inbox`, {
-        method: "POST",
-        body: JSON.stringify(inboxForm),
-      });
-      setInboxForm({ platform: inboxForm.platform, author: "", message: "" });
-      await load();
-      flash("Message added to Unified Inbox.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function markInboxRead(id) {
-    try {
-      await request(`/workspaces/${workspaceId}/interactions/${id}/read`, { method: "POST" });
-      await load();
-      flash("Marked as read.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function recordMetric(event) {
-    event.preventDefault();
-    if (metricForm.value === "") return;
-    try {
-      await request(`/workspaces/${workspaceId}/analytics`, {
-        method: "POST",
-        body: JSON.stringify({
-          platform: metricForm.platform || null,
-          metric: metricForm.metric,
-          value: Number(metricForm.value),
-        }),
-      });
-      setMetricForm({ ...metricForm, value: "" });
-      await load();
-      flash("Analytics metric recorded.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function saveCompetitor(event) {
-    event.preventDefault();
-    try {
-      await request(`/workspaces/${workspaceId}/competitors`, {
-        method: "POST",
-        body: JSON.stringify({
-          ...competitorForm,
-          followers: competitorForm.followers === "" ? null : Number(competitorForm.followers),
-        }),
-      });
-      setCompetitorForm({
-        name: "",
-        platform: competitorForm.platform,
-        handle: "",
-        profileUrl: "",
-        followers: "",
-        notes: "",
-      });
-      await load();
-      flash("Competitor profile saved.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function removeCompetitor(id) {
-    try {
-      await request(`/workspaces/${workspaceId}/competitors/${id}`, { method: "DELETE" });
-      await load();
-      flash("Competitor removed.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function createAutomation(event) {
-    event.preventDefault();
-    try {
-      await request(`/workspaces/${workspaceId}/automations`, {
-        method: "POST",
-        body: JSON.stringify(ruleForm),
-      });
-      setRuleForm({ name: "", trigger: "CONTENT_CREATED", action: "REQUEST_APPROVAL", agentTask: "" });
-      await load();
-      flash("Automation rule created.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function toggleAutomation(rule) {
-    try {
-      await request(`/workspaces/${workspaceId}/automations/${rule.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ enabled: !rule.enabled }),
-      });
-      await load();
-      flash(`Automation ${!rule.enabled ? "enabled" : "paused"}.`);
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  async function deleteAutomation(id) {
-    try {
-      await request(`/workspaces/${workspaceId}/automations/${id}`, { method: "DELETE" });
-      await load();
-      flash("Automation deleted.");
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-
-  function addCampaign(event) {
-    event.preventDefault();
-    if (!campaignForm.name.trim()) return;
-    setCampaigns((prev) => [
-      { id: String(Date.now()), ...campaignForm, createdAt: new Date().toISOString() },
-      ...prev,
-    ]);
-    setCampaignForm({ name: "", objective: "", channel: campaignForm.channel, status: "ACTIVE" });
-    flash("Campaign added.");
-  }
-
-  function addTeamMember(event) {
-    event.preventDefault();
-    if (!teamForm.name.trim() || !teamForm.email.trim()) return;
-    setTeamMembers((prev) => [
-      { id: String(Date.now()), ...teamForm },
-      ...prev,
-    ]);
-    setTeamForm({ name: "", email: "", role: teamForm.role });
-    flash("Team member added.");
-  }
-
-  function saveWorkspacePreferences(event) {
-    event.preventDefault();
-    setOrganizationName(workspaceSettings.organizationName.trim() || "My Organization");
-    setWorkspaceName(workspaceSettings.workspaceName.trim() || "My Workspace");
-    flash("Workspace settings updated.");
-  }
-
-  function resetWorkspaceSession() {
+  function logoutLocal() {
     localStorage.removeItem("socialops.workspace");
+    localStorage.removeItem("socialops.organization");
     setWorkspaceId("");
-    setData(emptyWorkspaceData);
+    setData(EMPTY_DATA);
     setPage("Overview");
+    flash("Workspace disconnected from this browser.");
   }
-
-  const contentList = Array.isArray(data.content) ? data.content : [];
-  const accountList = Array.isArray(data.accounts) ? data.accounts : [];
-  const calendarList = Array.isArray(data.calendar) ? data.calendar : [];
-  const approvalList = Array.isArray(data.approvals) ? data.approvals : [];
-  const runList = Array.isArray(data.runs) ? data.runs : [];
-  const inboxList = Array.isArray(data.inbox) ? data.inbox : [];
-  const analyticsList = Array.isArray(data.analytics) ? data.analytics : [];
-  const competitorList = Array.isArray(data.competitors) ? data.competitors : [];
-  const automationList = Array.isArray(data.automations) ? data.automations : [];
-
-  const filteredContent = useMemo(
-    () => contentList.filter((item) => `${item.title || ""} ${item.body || ""}`.toLowerCase().includes(search.toLowerCase())),
-    [contentList, search]
-  );
-
-  const approvedContent = useMemo(
-    () => contentList.filter((item) => item.status === "APPROVED"),
-    [contentList]
-  );
-
-  const activeAccounts = useMemo(
-    () => accountList.filter((acc) => acc.isActive),
-    [accountList]
-  );
-
-  const stats = data.summary || {};
 
   if (!workspaceId) {
     return (
-      <div className="onboarding">
-        <div className="onboard-card">
-          <div className="brand-mark">S</div>
-          <div className="eyebrow">YOUR SOCIAL OPERATIONS HQ</div>
-          <h1>Make social work<br /><span>smarter.</span></h1>
-          <p>Create your independent SocialOps workspace to plan content, coordinate channels and build your social media operation.</p>
-          <form onSubmit={createWorkspace}>
-            <label>
-              Organization name
-              <input required minLength="2" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} />
-            </label>
-            <label>
-              Workspace name
-              <input required minLength="2" value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} />
-            </label>
-            <button type="submit" className="primary full" disabled={bootstrapping}>
-              {bootstrapping ? <LoaderCircle className="spin" size={17} /> : <Plus size={17} />} Create workspace
-            </button>
-          </form>
-          {error && <div className="inline-error"><AlertCircle size={16} />{error}</div>}
-          {onBackToSite && (
-            <button type="button" className="text-button" onClick={onBackToSite}>
-              ← Back to website
-            </button>
-          )}
-          <small className="onboard-foot">Independent platform · Your own workspace · No Nexus Core account required</small>
-        </div>
-      </div>
+      <div className="so-bootstrap"><style>{WORKSPACE_STYLES}</style><div className="so-bootstrap-card so-panel"><div className="so-brand"><span className="so-brand-mark">S</span><span>socialops<span style={{ color: "#8d83ff" }}>.ai</span></span></div><div className="so-eyebrow" style={{ marginTop: 28 }}>YOUR SOCIAL OPERATIONS WORKSPACE</div><h1>Set up your workspace.</h1><p>Create a workspace to organize your brand context, content drafts, connected social accounts and agent activity. You can add more settings after setup.</p>{error && <div className="so-alert error">{error}</div>}<form onSubmit={createWorkspace}><div className="so-field"><label htmlFor="org-name">Organization name</label><input id="org-name" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} required maxLength={100} /></div><div className="so-field"><label htmlFor="workspace-name">Workspace name</label><input id="workspace-name" value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} required maxLength={100} /></div><div className="so-field"><label htmlFor="website-seed">Website (optional)</label><input id="website-seed" type="url" placeholder="https://example.com" value={websiteSeed} onChange={(e) => setWebsiteSeed(e.target.value)} /></div><button className="so-button so-primary so-full" disabled={bootstrapping}>{bootstrapping ? <LoaderCircle className="so-spin" size={17} /> : <Plus size={17} />}{bootstrapping ? "Creating workspace…" : "Create workspace"}</button></form><div className="so-form-actions"><button className="so-button so-quiet" onClick={onBackToSite}><ArrowLeft size={15} /> Back to website</button></div><p className="so-muted so-small">API: {API_BASE}</p></div></div>
     );
   }
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">S</div>
-          <div><strong>socialops<span>.ai</span></strong><small>SOCIAL COMMAND CENTER</small></div>
-        </div>
-        <div className="workspace-switch">
-          <div className="workspace-avatar">{workspaceName.slice(0, 1).toUpperCase()}</div>
-          <div><b>{workspaceName}</b><small>{organizationName}</small></div>
-          <ChevronRight size={15} />
-        </div>
-        <nav>
-          {navigation.map((section) => (
-            <div className="nav-group" key={section.group}>
-              <small>{section.group}</small>
-              {section.items.map(([name, Icon]) => (
-                <button
-                  type="button"
-                  key={name}
-                  className={`nav-item ${page === name ? "active" : ""}`}
-                  onClick={() => setPage(name)}
-                >
-                  <Icon size={17} />
-                  <span>{name}</span>
-                  {name === "Approvals" && approvalList.length > 0 && <i>{approvalList.length}</i>}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="help-box">
-            <CircleHelp size={17} />
-            <div><b>Need a hand?</b><small>Workspace ID: {workspaceId.slice(0, 8)}…</small></div>
-          </div>
-          <button type="button" className="profile-row nav-item" onClick={() => setPage("Settings")}>
-            <div className="profile-avatar">SO</div>
-            <div><b>Workspace owner</b><small>Active workspace</small></div>
-            <Settings2 size={16} />
-          </button>
-        </div>
+    <div className="so-app"><style>{WORKSPACE_STYLES}</style>
+      <aside className={`so-sidebar ${mobileNavOpen ? "open" : ""}`}>
+        <div className="so-sidebar-top"><button className="so-brand" onClick={onBackToSite}><span className="so-brand-mark">S</span><span>socialops<span style={{ color: "#8d83ff" }}>.ai</span></span></button><button className="so-icon-button" onClick={() => setMobileNavOpen(false)} aria-label="Close menu"><X size={16} /></button></div>
+        <div className="so-workspace-name">{workspaceName} · {organizationName}</div>
+        <div>{NAVIGATION.map((group) => <div className="so-nav-group" key={group.group}><div className="so-nav-label">{group.group}</div>{group.items.map(([label, Icon]) => <button key={label} className={`so-nav-item ${page === label ? "active" : ""}`} onClick={() => { setPage(label); setMobileNavOpen(false); setSelectedContent(null); }}><Icon size={16} />{label}{label === "Approvals" && pendingApprovals.length > 0 && <span className="so-pill warn" style={{ marginLeft: "auto" }}>{pendingApprovals.length}</span>}</button>)}</div>)}</div>
+        <div className="so-sidebar-bottom"><button className="so-nav-item" onClick={onBackToSite}><Globe size={16} /> Public website</button><button className="so-nav-item" onClick={onOpenPricing}><Zap size={16} /> Plans & billing</button><button className="so-nav-item" onClick={logoutLocal}><LogOut size={16} /> Disconnect workspace</button></div>
       </aside>
+      <section className="so-app-main">
+        <header className="so-app-topbar"><div className="so-row"><button className="so-icon-button so-mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Open menu"><Menu size={18} /></button><div><div className="so-top-title">{page}</div><div className="so-top-meta">{workspaceName} · Autonomous social operations</div></div></div><div className="so-row"><span className="so-pill good"><span className="so-live-dot" /> Workspace active</span><button className="so-icon-button" aria-label="Refresh workspace" onClick={load}><RefreshCw size={16} /></button></div></header>
+        <main className="so-app-content">
+          {error && <div className="so-alert error"><div className="so-row"><AlertCircle size={16} /> <span style={{ flex: 1 }}>{error}</span><button className="so-icon-button" onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div></div>}
+          {notice && <div className="so-alert success"><div className="so-row"><CheckCircle2 size={16} />{notice}</div></div>}
+          {loading && <div className="so-muted so-small" style={{ marginBottom: 12 }}><LoaderCircle className="so-spin" size={14} style={{ verticalAlign: "middle" }} /> Refreshing workspace data…</div>}
 
-      <main className="main">
-        <header className="topbar">
-          <div className="crumb"><span>WORKSPACE</span><ChevronRight size={13} /><b>{page}</b></div>
-          <div className="top-actions">
-            {onBackToSite && (
-              <button type="button" className="secondary small" onClick={onBackToSite}>
-                Public site
-              </button>
-            )}
-            <button type="button" className="icon-button" title="Refresh data" onClick={load}>
-              <RefreshCw size={17} className={loading ? "spin" : ""} />
-            </button>
-            <button type="button" className="icon-button" title="Notifications" onClick={() => setPage("Unified Inbox")}>
-              <Bell size={17} />
-            </button>
-            <div className="top-avatar">SO</div>
-          </div>
-        </header>
+          {page === "Overview" && <OverviewPage data={data} agentUsage={agentUsage} setPage={setPage} onRefresh={load} />}
 
-        <div className="page-heading">
-          <div>
-            <div className="eyebrow">SOCIALOPS WORKSPACE</div>
-            <h1>{page}</h1>
-            <p>{pageDescription(page)}</p>
-          </div>
-          <div className="heading-actions">
-            {page === "Content Studio" && (
-              <button type="button" className="primary" onClick={() => setShowComposer(true)}>
-                <Plus size={16} /> Create content
-              </button>
-            )}
-            {page === "Overview" && (
-              <button type="button" className="primary" onClick={() => { setPage("Content Studio"); setShowComposer(true); }}>
-                <Plus size={16} /> New post
-              </button>
-            )}
-          </div>
-        </div>
+          {page === "Content Studio" && <section><PageHeader title="Content Studio" description="Repurpose source material, refine drafts, run governance checks and prepare content for review." actions={<button className="so-button so-primary" onClick={() => { setEditingContentId(""); setDraft({ title: "", body: "", platform: "LINKEDIN" }); setShowComposer((open) => !open); }}><Plus size={16} /> New draft</button>} />
+            <div className="so-grid so-grid-2" style={{ marginBottom: 18 }}><div className="so-panel"><h2 className="so-section-title">Autonomous repurposing</h2><p className="so-muted so-small">Provide one source asset and select the channels that need native adaptations.</p><form onSubmit={runRepurpose}><div className="so-field"><label>Source material</label><textarea rows={5} value={repurposeForm.source} onChange={(e) => setRepurposeForm((old) => ({ ...old, source: e.target.value }))} placeholder="Paste a blog excerpt, podcast transcript, product update or brief…" /></div><div className="so-grid so-grid-2"><div className="so-field"><label>Source type</label><select value={repurposeForm.sourceType} onChange={(e) => setRepurposeForm((old) => ({ ...old, sourceType: e.target.value }))}><option value="brief">Brief / rough idea</option><option value="blog">Blog article</option><option value="transcript">Podcast / video transcript</option><option value="url">URL</option><option value="voice_note">Voice note transcript</option></select></div><div className="so-field"><label>Campaign objective</label><input value={repurposeForm.objective} onChange={(e) => setRepurposeForm((old) => ({ ...old, objective: e.target.value }))} /></div></div><div className="so-label">Destination channels</div><div className="so-row so-wrap" style={{ margin: "9px 0 14px" }}>{PLATFORMS.map((platform) => <label key={platform} className="so-pill" style={{ cursor: "pointer" }}><input type="checkbox" checked={repurposeForm.platforms.includes(platform)} onChange={(e) => setRepurposeForm((old) => ({ ...old, platforms: e.target.checked ? [...old.platforms, platform] : old.platforms.filter((value) => value !== platform) }))} />{prettyPlatform(platform)}</label>)}</div><button className="so-button so-primary" disabled={repurposeBusy}>{repurposeBusy ? <LoaderCircle className="so-spin" size={16} /> : <WandSparkles size={16} />}{repurposeBusy ? "Creating channel drafts…" : "Repurpose source"}</button></form></div>
+              <div className="so-panel"><div className="so-row so-between"><h2 className="so-section-title">Brand context</h2><button className="so-text-button" onClick={() => setPage("Brand Profile")}>Edit Brand Brain<ChevronRight size={14} /></button></div><div className="so-brand-context"><div><span className="so-stat-label">Brand voice</span><p className="so-output-text">{brand.voice || "Add your voice guidelines to improve generated drafts."}</p></div><div className="so-divider" /><div><span className="so-stat-label">Audience</span><p className="so-output-text">{brand.audience || "Describe the people your brand serves."}</p></div></div></div></div>
+            {showComposer && <div className="so-panel" style={{ marginBottom: 18 }}><div className="so-row so-between"><h2 className="so-section-title">{editingContentId ? "Edit draft" : "Create a draft"}</h2><button className="so-icon-button" onClick={() => setShowComposer(false)} aria-label="Close composer"><X size={16} /></button></div><form onSubmit={saveDraft}><div className="so-grid so-grid-2"><div className="so-field"><label>Post title</label><input value={draft.title} onChange={(e) => setDraft((old) => ({ ...old, title: e.target.value }))} placeholder="Campaign message or post headline" /></div><div className="so-field"><label>Platform</label><select value={draft.platform} onChange={(e) => setDraft((old) => ({ ...old, platform: e.target.value }))}>{PLATFORMS.map((platform) => <option key={platform} value={platform}>{prettyPlatform(platform)}</option>)}</select></div></div><div className="so-field"><label>Post content</label><textarea rows={7} value={draft.body} onChange={(e) => setDraft((old) => ({ ...old, body: e.target.value }))} placeholder="Write the content you want to publish…" /></div><div className="so-form-actions"><button type="button" className="so-button so-secondary" disabled={composerAiBusy} onClick={() => enhanceDraft("hook")}>{composerAiBusy ? "Working…" : "Generate hooks"}</button><button type="button" className="so-button so-secondary" disabled={composerAiBusy} onClick={() => enhanceDraft("polish")}>Polish with Brand Brain</button><button type="button" className="so-button so-secondary" disabled={composerAiBusy} onClick={() => enhanceDraft("shorten")}>Shorten</button><span style={{ flex: 1 }} /><button className="so-button so-primary" disabled={composerBusy}>{composerBusy ? "Saving…" : "Save draft"}</button></div></form></div>}
+            <div className="so-row so-between" style={{ marginBottom: 12 }}><h2 className="so-section-title" style={{ margin: 0 }}>Content library <span className="so-pill">{data.content.length}</span></h2><input className="so-input" style={{ maxWidth: 260 }} placeholder="Search content…" value={search} onChange={(e) => setSearch(e.target.value)} /></div><ContentList items={filteredContent} onEdit={editContent} onGovernance={runGovernance} onApproval={requestApproval} onOpen={setSelectedContent} onVisual={createContentVisual} onSchedule={publishNow} />
+            {governanceResult && <div className="so-panel" style={{ marginTop: 16 }}><div className="so-row so-between"><h3 className="so-section-title">Governance report</h3><button className="so-icon-button" onClick={() => setGovernanceResult(null)}><X size={14} /></button></div>{governanceResult.loading ? <p className="so-muted">Running brand and content checks…</p> : <pre className="so-output-text">{governanceResult.text}</pre>}</div>}
+          </section>}
 
-        {error && (
-          <div className="alert alert-error">
-            <AlertCircle size={17} />
-            <span>{error}</span>
-            <button type="button" onClick={() => setError("")}><X size={15} /></button>
-          </div>
-        )}
-        {notice && <div className="alert alert-success"><Check size={17} />{notice}</div>}
-        {loading && <div className="loading-line"><span /></div>}
+          {page === "Publishing Calendar" && <section><PageHeader title="Publishing Calendar" description="Schedule approved content to an authorized social account." /><div className="so-panel" style={{ marginBottom: 18 }}><h2 className="so-section-title">Schedule a post</h2>{activeAccounts.length === 0 && <div className="so-alert error">No active authorized publishing accounts were found. Connect and authorize an account before scheduling.</div>}<form onSubmit={schedulePost}><div className="so-grid so-grid-3"><div className="so-field"><label>Content draft</label><select value={scheduleForm.contentItemId} onChange={(e) => setScheduleForm((old) => ({ ...old, contentItemId: e.target.value }))}><option value="">Choose a draft</option>{data.content.map((item) => <option key={item.id} value={item.id}>{item.title || item.body?.slice(0, 50) || item.id}</option>)}</select></div><div className="so-field"><label>Authorized account</label><select value={scheduleForm.socialAccountId} onChange={(e) => setScheduleForm((old) => ({ ...old, socialAccountId: e.target.value }))}><option value="">Choose an account</option>{activeAccounts.map((account) => <option key={account.id} value={account.id}>{prettyPlatform(account.platform)} · {account.username || account.handle || account.name || account.id}</option>)}</select></div><div className="so-field"><label>Publish date & time</label><input type="datetime-local" value={scheduleForm.scheduledAt} onChange={(e) => setScheduleForm((old) => ({ ...old, scheduledAt: e.target.value }))} /></div></div><button className="so-button so-primary" disabled={!activeAccounts.length}><CalendarDays size={16} /> Schedule post</button></form></div><h2 className="so-section-title">Scheduled items</h2><ScheduleList items={data.calendar} /></section>}
 
-        {page === "Overview" && (
-          <>
-            <section className="welcome-banner">
-              <div>
-                <div className="eyebrow light">YOUR SOCIAL PRESENCE, IN SYNC</div>
-                <h2>Build a brand people<br />want to follow.</h2>
-                <p>Plan, create, publish and learn — all from one workspace.</p>
-                <button type="button" className="banner-button" onClick={() => setPage("Content Studio")}>
-                  Go to Content Studio <ArrowUpRight size={15} />
-                </button>
-              </div>
-              <div className="banner-art">
-                <div className="orbit orbit-one" />
-                <div className="orbit orbit-two" />
-                <div className="orbit-core"><Command size={37} /></div>
-                <div className="orbit-node node-a"><Sparkles size={18} /></div>
-                <div className="orbit-node node-b"><CalendarDays size={18} /></div>
-                <div className="orbit-node node-c"><Activity size={18} /></div>
-              </div>
-            </section>
+          {page === "Social Accounts" && <section><PageHeader title="Social Accounts" description="Review the social profiles available to this workspace. An entered handle alone does not grant publishing access." /><div className="so-panel"><div className="so-row so-between"><h2 className="so-section-title">Connected accounts</h2><span className="so-pill">{activeAccounts.length} authorized / active</span></div>{data.accounts.length ? <div className="so-list">{data.accounts.map((account) => <div className="so-list-item" key={account.id}><div><h3>{prettyPlatform(account.platform)} · {account.username || account.handle || account.name || "Social profile"}</h3><p>{account.profileUrl || account.profileUrl || account.accountUrl || "Profile URL not provided"}</p><p className="so-small" style={{ marginTop: 5 }}>Status: {safeText(account.status, account.isActive === false ? "Inactive" : "Connected")} · {account.isDevelopment ? "Development account" : "Platform account"}</p></div><span className={`so-pill ${account.isActive !== false && !account.isDevelopment ? "good" : "warn"}`}>{account.isActive !== false && !account.isDevelopment ? "Active" : "Needs attention"}</span></div>)}</div> : <div className="so-empty">No social accounts are connected yet. Complete the official platform authorization flow to enable publishing.</div>}<div className="so-divider" /><p className="so-muted so-small">Platform publishing permissions are managed by each platform's official OAuth flow. Do not treat manually entering a username as authorization.</p></div></section>}
 
-            <section className="metric-grid">
-              {[
-                ["Content items", stats.content ?? contentList.length, FileText, "In your library"],
-                ["Connected profiles", stats.accounts ?? activeAccounts.length, Radio, "Active social accounts"],
-                ["Scheduled posts", stats.queued ?? calendarList.length, Clock3, "In publishing queue"],
-                ["Pending approvals", stats.approvals ?? approvalList.length, ShieldCheck, "Needs your review"],
-              ].map(([label, value, Icon, hint]) => (
-                <article className="metric-card" key={label}>
-                  <div className="metric-top"><span>{label}</span><div><Icon size={17} /></div></div>
-                  <strong>{value}</strong>
-                  <small>{hint}</small>
-                </article>
-              ))}
-            </section>
+          {page === "Unified Inbox" && <section><PageHeader title="Unified Inbox" description="Review conversations and run intent triage. Replies should be reviewed before sending unless you have explicitly enabled a safe automation policy." actions={<button className="so-button so-secondary" onClick={load}><RefreshCw size={15} /> Refresh inbox</button>} /><div className="so-tabs" style={{ marginBottom: 14 }}>{["ALL", "BUYING", "QUESTION", "SPAM", "URGENT"].map((filter) => <button key={filter} className={inboxFilter === filter ? "active" : ""} onClick={() => setInboxFilter(filter)}>{filter}</button>)}</div><div className="so-list">{filteredInbox.length ? filteredInbox.map((item) => <article className="so-panel" key={item.id}><div className="so-row so-between"><div><span className="so-pill">{prettyPlatform(item.platform)}</span> <span className="so-pill">{safeText(item.intent || item.status, "UNCLASSIFIED")}</span></div><span className="so-muted so-small">{formatDate(item.createdAt || item.receivedAt)}</span></div><h3 style={{ margin: "12px 0 6px", fontSize: 14 }}>{item.authorName || item.author || item.username || "Social user"}</h3><p className="so-output-text">{item.message || item.text || item.body || "No message text available."}</p><div className="so-form-actions"><button className="so-button so-primary" disabled={triageBusyId === String(item.id)} onClick={() => triageInboxItem(item)}>{triageBusyId === String(item.id) ? <LoaderCircle className="so-spin" size={15} /> : <ScanSearch size={15} />} Triage conversation</button></div>{triageResults[item.id] && <div className="so-alert success" style={{ marginTop: 12, marginBottom: 0 }}><strong>Agent result</strong><p className="so-output-text">{typeof triageResults[item.id] === "string" ? triageResults[item.id] : JSON.stringify(triageResults[item.id], null, 2)}</p></div>}</article>) : <div className="so-empty">No inbox conversations match this filter.</div>}</div></section>}
 
-            <section className="dashboard-grid">
-              <article className="panel">
-                <div className="panel-head">
-                  <div><h3>Recent content</h3><p>Your latest drafts and posts</p></div>
-                  <button type="button" className="text-button" onClick={() => setPage("Content Studio")}>
-                    View library <ChevronRight size={14} />
-                  </button>
-                </div>
-                {contentList.length ? (
-                  contentList.slice(0, 5).map((item) => <ContentRow key={item.id} item={item} />)
-                ) : (
-                  <EmptyState
-                    icon={FileText}
-                    title="Your content studio is ready"
-                    text="Create your first draft to start building your publishing pipeline."
-                    action="Create a draft"
-                    onAction={() => { setPage("Content Studio"); setShowComposer(true); }}
-                  />
-                )}
-              </article>
+          {page === "AI Agents" && <section><PageHeader title="AI Agent Workspace" description="Run focused tasks using the shared Brand Brain. Agent output is advisory until reviewed and applied." /><div className="so-grid so-grid-2"><div className="so-panel"><h2 className="so-section-title">Run an agent task</h2><form onSubmit={runAgent}><div className="so-field"><label>Agent role</label><select value={agentRole} onChange={(e) => setAgentRole(e.target.value)}>{["Content Strategist", "Copywriter", "Community Manager", "Social Analyst", "Brand Governance", "Campaign Planner"].map((value) => <option key={value}>{value}</option>)}</select></div><div className="so-field"><label>AI provider</label><select value={agentProvider} onChange={(e) => setAgentProvider(e.target.value)}>{["gemini", "openai", "groq", "deepseek", "anthropic"].map((value) => <option key={value}>{value}</option>)}</select></div><div className="so-field"><label>Task instructions</label><textarea rows={6} value={agentTask} onChange={(e) => setAgentTask(e.target.value)} placeholder="Example: Propose a 7-day LinkedIn campaign for our new product launch…" /></div><button className="so-button so-primary" disabled={agentBusy}>{agentBusy ? <LoaderCircle className="so-spin" size={16} /> : <Sparkles size={16} />}Run agent</button></form></div><div className="so-panel"><h2 className="so-section-title">Agent capacity</h2><div className="so-stat-value">{Number(agentUsage.totalUnits || agentUsage.used || 0).toLocaleString()} <span className="so-muted" style={{ fontSize: 14, fontWeight: 500 }}>/ {Number(agentUsage.limitUnits || agentUsage.limit || 0).toLocaleString()}</span></div><p className="so-muted so-small">Usage values are provided by the workspace API and may include different types of agent actions.</p><div className="so-progress"><span style={{ width: `${Math.min(100, Math.max(0, (Number(agentUsage.totalUnits || agentUsage.used || 0) / Math.max(1, Number(agentUsage.limitUnits || agentUsage.limit || 1))) * 100))}%` }} /></div><div className="so-divider" /><h3 className="so-section-title">Recent agent runs</h3>{data.runs.slice(0, 7).map((run) => <div className="so-list-item" key={run.id}><div><h3>{run.agent || run.type || "Agent run"}</h3><p>{run.status || "Completed"} · {formatDate(run.createdAt || run.startedAt)}</p></div><span className="so-pill">{run.provider || "AI"}</span></div>)}{!data.runs.length && <div className="so-empty">Agent runs will appear here after execution.</div>}</div></div>{agentResult && <div className="so-panel" style={{ marginTop: 16 }}><div className="so-row so-between"><h2 className="so-section-title">Agent output</h2><button className="so-icon-button" onClick={() => setAgentResult("")}><X size={15} /></button></div><pre className="so-output-text">{agentResult}</pre></div>}<div className="so-grid so-grid-2" style={{ marginTop: 16 }}><div className="so-panel"><h2 className="so-section-title">Calendar optimization</h2><p className="so-muted so-small">Ask the agent to analyze recent calendar data and return suggested timing or content improvements.</p><button className="so-button so-secondary" disabled={strategicBusy} onClick={() => runStrategicAgent("calendar")}>{strategicBusy ? "Analyzing…" : "Analyze publishing calendar"}</button></div><div className="so-panel"><h2 className="so-section-title">Trend & crisis radar</h2><div className="so-field"><label>Signals, mentions or context to analyze</label><textarea rows={3} value={trendSignals} onChange={(e) => setTrendSignals(e.target.value)} placeholder="Paste emerging themes, audience feedback or reputation signals…" /></div><button className="so-button so-secondary" disabled={strategicBusy} onClick={() => runStrategicAgent("trend")}>{strategicBusy ? "Analyzing…" : "Analyze signals"}</button></div></div>{strategicResult && <div className="so-panel" style={{ marginTop: 16 }}><h2 className="so-section-title">Strategic agent result</h2><pre className="so-output-text">{strategicResult}</pre></div>}</section>}
 
-              <article className="panel">
-                <div className="panel-head">
-                  <div><h3>Workspace checklist</h3><p>Set up your social operations</p></div>
-                  <span className="pill">Getting started</span>
-                </div>
-                <Checklist
-                  rows={[
-                    ["Create your first post", contentList.length > 0, () => { setPage("Content Studio"); setShowComposer(true); }],
-                    ["Connect a social profile", activeAccounts.length > 0, () => setPage("Social Accounts")],
-                    ["Set your brand voice", Boolean(brand.voice), () => setPage("Brand Profile")],
-                    ["Review your publishing queue", calendarList.length > 0, () => setPage("Publishing Calendar")],
-                  ]}
-                />
-              </article>
-            </section>
-          </>
-        )}
+          {page === "Analytics" && <section><PageHeader title="Analytics" description="Review the performance metrics returned by your connected platforms and workspace analytics." actions={<button className="so-button so-secondary" onClick={load}><RefreshCw size={15} /> Refresh metrics</button>} /><div className="so-grid so-grid-4" style={{ marginBottom: 18 }}><StatCard label="Published / scheduled" value={data.calendar.length} icon={CalendarDays} /><StatCard label="Connected accounts" value={activeAccounts.length} icon={Radio} /><StatCard label="Content drafts" value={data.content.length} icon={FileText} /><StatCard label="Agent runs" value={data.runs.length} icon={Sparkles} /></div><div className="so-panel"><h2 className="so-section-title">Platform metrics</h2>{data.analytics.length ? <div className="so-list">{data.analytics.map((metric, index) => <div className="so-list-item" key={metric.id || `${metric.platform}-${metric.metric}-${index}`}><div><h3>{metric.metric || metric.name || "Metric"} · {prettyPlatform(metric.platform)}</h3><p>{formatDate(metric.recordedAt || metric.createdAt)}</p></div><strong>{safeText(metric.value, "—")}</strong></div>)}</div> : <div className="so-empty">No analytics data has been returned yet. Connect supported accounts and sync performance data to populate this view.</div>}</div></section>}
 
-        {page === "Content Studio" && (
-          <>
-            <div className="toolbar">
-              <div className="search-field">
-                <Search size={16} />
-                <input
-                  placeholder="Search your content library..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <span className="muted">{filteredContent.length} items</span>
-            </div>
+          {page === "Competitor Research" && <section><PageHeader title="Competitor Research" description="Organize competitor profiles and observations for strategic review." /><div className="so-panel"><h2 className="so-section-title">Tracked competitors</h2>{data.competitors.length ? <div className="so-list">{data.competitors.map((competitor) => <div className="so-list-item" key={competitor.id}><div><h3>{competitor.name || competitor.handle || "Competitor"} · {prettyPlatform(competitor.platform)}</h3><p>{competitor.profileUrl || competitor.notes || "No notes recorded."}</p><p className="so-small">{competitor.followers ? `${Number(competitor.followers).toLocaleString()} followers` : "Audience size not recorded"}</p></div><span className="so-pill">Tracked</span></div>)}</div> : <div className="so-empty">No competitor profiles have been added to this workspace.</div>}</div></section>}
 
-            {showComposer && (
-              <section className="panel composer-panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>{editingContentId ? "Edit content" : "Create content"}</h3>
-                    <p>Save a draft to your library, submit for approval, then schedule to a connected channel.</p>
-                  </div>
-                  <button type="button" className="icon-button" onClick={() => { setShowComposer(false); setEditingContentId(""); setDraft({ title: "", body: "", platform: "" }); }}>
-                    <X size={17} />
-                  </button>
-                </div>
-                <form className="form-grid" onSubmit={createDraft}>
-                  <label>
-                    Post title
-                    <input
-                      required
-                      value={draft.title}
-                      onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                      placeholder="Give your post a working title"
-                    />
-                  </label>
-                  <label>
-                    Target platform
-                    <select value={draft.platform} onChange={(e) => setDraft({ ...draft, platform: e.target.value })}>
-                      <option value="">Not selected</option>
-                      {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                    </select>
-                  </label>
-                  <label className="wide">
-                    Caption / post copy
-                    <textarea
-                      rows="5"
-                      value={draft.body}
-                      onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                      placeholder="What do you want to say?"
-                    />
-                  </label>
-                  <div className="form-actions">
-                    <button type="button" className="secondary" onClick={() => { setShowComposer(false); setEditingContentId(""); setDraft({ title: "", body: "", platform: "" }); }}>Cancel</button>
-                    <button type="submit" className="primary"><Plus size={15} /> {editingContentId ? "Save changes" : "Save draft"}</button>
-                  </div>
-                </form>
-              </section>
-            )}
+          {page === "Social Listening" && <section><PageHeader title="Social Listening" description="Review listening signals surfaced by connected sources and organize topics for follow-up." /><div className="so-panel"><div className="so-row so-between"><h2 className="so-section-title">Listening signals</h2><span className="so-pill">Signal review</span></div><p className="so-muted so-small">This screen is ready to display listening events when the API provides them. Use Trend & Crisis Radar in AI Agents to analyze manually collected signals in the meantime.</p><button className="so-button so-secondary" onClick={() => setPage("AI Agents")}><Sparkles size={15} /> Open Trend & Crisis Radar</button></div></section>}
 
-            <section className="panel">
-              <div className="panel-head">
-                <div><h3>Content library</h3><p>Drafts, reviews, approved and scheduled content</p></div>
-              </div>
-              {filteredContent.length ? (
-                filteredContent.map((item) => (
-                  <ContentRow
-                    key={item.id}
-                    item={item}
-                    onView={() => setSelectedContent(item)}
-                    onEdit={item.status === "DRAFT" ? () => editContent(item) : undefined}
-                    onReview={item.status === "DRAFT" ? () => requestApproval(item.id) : undefined}
-                    onApprove={item.status === "IN_REVIEW" ? () => {
-                      const approval = approvalList.find((entry) => entry.contentId === item.id);
-                      if (approval) approvalDecision(approval.id, "APPROVED");
-                      else setError("This item has no pending approval request. Submit it for review first.");
-                    } : undefined}
-                    onPublish={item.status === "APPROVED" ? () => publishNow(item) : undefined}
-                  />
-                ))
-              ) : (
-                <EmptyState
-                  icon={FileText}
-                  title="No matching content"
-                  text="Your content library will appear here as you create drafts."
-                  action="Create content"
-                  onAction={() => setShowComposer(true)}
-                />
-              )}
-            </section>
-            {selectedContent && (
-              <section className="panel content-preview-panel">
-                <div className="panel-head">
-                  <div><h3>{selectedContent.title}</h3><p>{selectedContent.platform ? prettyPlatform(selectedContent.platform) : "All platforms"} · <Status value={selectedContent.status} /></p></div>
-                  <button type="button" className="icon-button" onClick={() => setSelectedContent(null)} aria-label="Close preview"><X size={17} /></button>
-                </div>
-                <div className="content-preview-body">{selectedContent.body || "No caption added."}</div>
-                <section className="visual-studio-card">
-                  <div className="visual-studio-heading"><div><h4>Post visual</h4><p>Create an animated, eye-catching branded visual that matches this content. Sized for {selectedContent.platform ? prettyPlatform(selectedContent.platform) : "social media"}.</p></div><button type="button" className="primary small" onClick={() => generateContentVisual(selectedContent)}><Sparkles size={14} /> {selectedContent.visualSvg ? "Regenerate visual" : "Create visual"}</button></div>
-                  {selectedContent.visualSvg ? <><div className="poster-preview"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(selectedContent.visualSvg)}`} alt={`Poster for ${selectedContent.title}`} /></div><div className="form-actions"><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, false)}>Download animated SVG</button><button type="button" className="secondary" onClick={() => downloadPoster(selectedContent.visualSvg, selectedContent.title, true)}>Download still PNG</button></div></> : <div className="visual-empty"><Sparkles size={22}/><span>Your branded poster will appear here.</span><small>Generate it once, then download it as a high-resolution PNG or editable SVG.</small></div>}
-                </section>
-                <div className="form-actions">
-                  {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => editContent(selectedContent)}>Edit content</button>}
-                  {selectedContent.status === "DRAFT" && <button type="button" className="secondary" onClick={() => runGovernance(selectedContent)}><ShieldCheck size={15} /> Run brand check</button>}
-                  {selectedContent.status === "DRAFT" && <button type="button" className="primary" onClick={() => { requestApproval(selectedContent.id); setSelectedContent(null); }}>Submit for approval</button>}
-                  {selectedContent.status === "APPROVED" && <button type="button" className="primary" onClick={() => publishNow(selectedContent)}>Publish now</button>}
-                </div>
-              </section>
-            )}
-          </>
-        )}
+          {page === "Campaigns" && <section><PageHeader title="Campaigns" description="Maintain a simple campaign register for your team's current priorities." /><div className="so-panel" style={{ marginBottom: 16 }}><h2 className="so-section-title">Create campaign</h2><form onSubmit={(event) => { event.preventDefault(); if (!campaignForm.name.trim()) return; setCampaigns((old) => [{ id: crypto.randomUUID?.() || String(Date.now()), ...campaignForm, status: "ACTIVE", createdAt: new Date().toISOString() }, ...old]); setCampaignForm({ name: "", objective: "", channel: "LINKEDIN" }); flash("Campaign saved in this browser."); }}><div className="so-grid so-grid-3"><div className="so-field"><label>Campaign name</label><input value={campaignForm.name} onChange={(e) => setCampaignForm((old) => ({ ...old, name: e.target.value }))} required /></div><div className="so-field"><label>Objective</label><input value={campaignForm.objective} onChange={(e) => setCampaignForm((old) => ({ ...old, objective: e.target.value }))} placeholder="Leads, awareness, launch…" /></div><div className="so-field"><label>Primary channel</label><select value={campaignForm.channel} onChange={(e) => setCampaignForm((old) => ({ ...old, channel: e.target.value }))}>{PLATFORMS.map((platform) => <option key={platform}>{platform}</option>)}</select></div></div><button className="so-button so-primary"><Plus size={15} /> Add campaign</button></form></div><div className="so-list">{campaigns.length ? campaigns.map((campaign) => <div className="so-list-item" key={campaign.id}><div><h3>{campaign.name}</h3><p>{campaign.objective || "No objective recorded."} · {prettyPlatform(campaign.channel)}</p></div><button className="so-button so-danger" onClick={() => setCampaigns((old) => old.filter((item) => item.id !== campaign.id))}>Remove</button></div>) : <div className="so-empty">No campaigns added yet.</div>}</div><p className="so-muted so-small" style={{ marginTop: 12 }}>Campaign entries are stored in this browser only. They are not yet synchronized to the workspace API.</p></section>}
 
-        {page === "Publishing Calendar" && (
-          <section className="dashboard-grid">
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Schedule approved post</h3><p>Assign an approved content item and active account</p></div>
-                <CalendarDays size={19} />
-              </div>
-              <form className="brand-form" onSubmit={schedulePost}>
-                <label>
-                  Approved content
-                  <select
-                    required
-                    value={scheduleForm.contentItemId}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, contentItemId: e.target.value })}
-                  >
-                    <option value="">Select approved content</option>
-                    {approvedContent.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Social account
-                  <select
-                    required
-                    value={scheduleForm.socialAccountId}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, socialAccountId: e.target.value })}
-                  >
-                    <option value="">Select connected account</option>
-                    {activeAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>{prettyPlatform(a.platform)} · {a.accountName}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Publish date & time
-                  <input
-                    type="datetime-local"
-                    required
-                    value={scheduleForm.scheduledAt}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledAt: e.target.value })}
-                  />
-                </label>
-                <button type="submit" className="primary" disabled={!approvedContent.length || !activeAccounts.length}>
-                  <Plus size={15} /> Schedule post
-                </button>
-              </form>
-            </article>
+          {page === "Automations" && <section><PageHeader title="Automations" description="Review event-driven automation rules returned by the workspace API." /><div className="so-panel"><h2 className="so-section-title">Automation rules</h2>{data.automations.length ? <div className="so-list">{data.automations.map((rule) => <div className="so-list-item" key={rule.id}><div><h3>{rule.name || rule.trigger || "Automation rule"}</h3><p>{rule.description || `${rule.trigger || "Trigger"} → ${rule.action || "Action"}`}</p></div><span className={`so-pill ${rule.isActive === false ? "warn" : "good"}`}>{rule.isActive === false ? "Paused" : "Active"}</span></div>)}</div> : <div className="so-empty">No automation rules have been configured for this workspace yet.</div>}<p className="so-muted so-small" style={{ marginTop: 12 }}>Automation creation and editing require the corresponding server-side rule API. This screen does not fabricate local rules or pretend they execute.</p></div></section>}
 
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Publishing queue</h3><p>Scheduled and queued publications</p></div>
-                <span className="pill">{calendarList.length} scheduled</span>
-              </div>
-              {calendarList.length ? (
-                calendarList.map((item) => (
-                  <div className="list-row" key={item.id}>
-                    <div className="date-tile">
-                      <b>{new Date(item.scheduledAt).getDate()}</b>
-                      <small>{new Date(item.scheduledAt).toLocaleString(undefined, { month: "short" })}</small>
-                    </div>
-                    <div className="row-main">
-                      <b>{item.contentItem?.title || "Untitled post"}</b>
-                      <small>{new Date(item.scheduledAt).toLocaleString()} · {item.socialAccount?.accountName || "No destination selected"}</small>
-                    </div>
-                    <Status value={item.status} />
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={CalendarDays}
-                  title="Your calendar is clear"
-                  text="Approve content and schedule it on the left to populate your publishing queue."
-                  action="Create a post"
-                  onAction={() => { setPage("Content Studio"); setShowComposer(true); }}
-                />
-              )}
-            </article>
-          </section>
-        )}
+          {page === "Approvals" && <section><PageHeader title="Approvals" description="Content awaiting an approval decision or review." /><div className="so-list">{pendingApprovals.length ? pendingApprovals.map((item) => <div className="so-list-item" key={item.id}><div><h3>{item.title || item.content?.title || "Content approval"}</h3><p>{item.body || item.content?.body || item.comment || "Review requested."}</p><p className="so-small" style={{ marginTop: 7 }}>{prettyPlatform(item.platform || item.content?.platform)} · {formatDate(item.createdAt || item.requestedAt)}</p></div><div className="so-row"><span className="so-pill warn">{item.status || "Pending"}</span><button className="so-button so-secondary" onClick={() => { const content = item.content || data.content.find((entry) => String(entry.id) === String(item.contentId)); if (content) editContent(content); else setError("The content item associated with this approval was not found in the content library."); }}>Review</button></div></div>) : <div className="so-empty">There are no pending approval requests.</div>}</div></section>}
 
-        {page === "Social Accounts" && (
-          <>
-            <div className="callout">
-              <Radio size={18} />
-              <div>
-                <b>Connect your social channels</b>
-                <p>Select a channel to inspect linked accounts or manage connection status.</p>
-              </div>
-            </div>
-            <section className="platform-grid">
-              {platforms.map((platform) => {
-                const linked = accountList.filter((a) => a.platform === platform && a.isActive);
-                const isSelected = selectedPlatform === platform;
-                return (
-                  <button
-                    type="button"
-                    className={`platform-card ${isSelected ? "selected" : ""}`}
-                    key={platform}
-                    onClick={() => setSelectedPlatform(isSelected ? "" : platform)}
-                  >
-                    <div className="platform-symbol">{platform.slice(0, 1)}</div>
-                    <div className="platform-info">
-                      <b>{prettyPlatform(platform)}</b>
-                      <small>{linked.length ? `${linked.length} account${linked.length > 1 ? "s" : ""} connected` : "Not connected"}</small>
-                    </div>
-                    <span className={`connection-dot ${linked.length ? "connected" : ""}`} />
-                  </button>
-                );
-              })}
-            </section>
-            {selectedPlatform && (() => {
-              const linked = accountList.filter((a) => a.platform === selectedPlatform);
-              return (
-                <section className="panel platform-detail">
-                  <div className="panel-head">
-                    <div>
-                      <h3>{prettyPlatform(selectedPlatform)}</h3>
-                      <p>{linked.length ? `${linked.length} account(s) in workspace` : "No account connected yet"}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label="Close platform details"
-                      onClick={() => { setSelectedPlatform(""); setAccountName(""); }}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
+          {page === "Team" && <section><PageHeader title="Team" description="Keep a local reference list of collaborators. Invite permissions must be managed by your workspace membership API." /><div className="so-panel" style={{ marginBottom: 16 }}><h2 className="so-section-title">Add team reference</h2><form onSubmit={(event) => { event.preventDefault(); if (!teamForm.name.trim() || !teamForm.email.trim()) return; setTeam((old) => [{ id: crypto.randomUUID?.() || String(Date.now()), ...teamForm }, ...old]); setTeamForm({ name: "", email: "", role: "Editor" }); }}><div className="so-grid so-grid-3"><div className="so-field"><label>Name</label><input value={teamForm.name} onChange={(e) => setTeamForm((old) => ({ ...old, name: e.target.value }))} required /></div><div className="so-field"><label>Email</label><input type="email" value={teamForm.email} onChange={(e) => setTeamForm((old) => ({ ...old, email: e.target.value }))} required /></div><div className="so-field"><label>Role</label><select value={teamForm.role} onChange={(e) => setTeamForm((old) => ({ ...old, role: e.target.value }))}><option>Admin</option><option>Editor</option><option>Viewer</option><option>Approver</option></select></div></div><button className="so-button so-primary"><Plus size={15} /> Add reference</button></form></div><div className="so-list">{team.length ? team.map((member) => <div className="so-list-item" key={member.id}><div><h3>{member.name}</h3><p>{member.email} · {member.role}</p></div><button className="so-button so-danger" onClick={() => setTeam((old) => old.filter((item) => item.id !== member.id))}>Remove</button></div>) : <div className="so-empty">No team references added.</div>}</div><p className="so-muted so-small" style={{ marginTop: 12 }}>These entries are browser-local notes, not actual invitations or membership permissions.</p></section>}
 
-                  <form className="form-grid" onSubmit={connectSocialAccount}>
-                    <label className="wide">
-                      Account handle or page name
-                      <input
-                        required
-                        minLength="1"
-                        value={accountName}
-                        onChange={(e) => setAccountName(e.target.value)}
-                        placeholder={`e.g. @${selectedPlatform.toLowerCase()}_handle`}
-                      />
-                    </label>
-                    <label className="wide">
-                      Public profile URL (optional)
-                      <input
-                        type="url"
-                        value={accountProfileUrl}
-                        onChange={(e) => setAccountProfileUrl(e.target.value)}
-                        placeholder="https://www.instagram.com/yourbrand/"
-                      />
-                    </label>
-                    <div className="form-actions">
-                      <button type="submit" className="primary small">
-                        <Plus size={14} /> Add profile
-                      </button>
-                    </div>
-                  </form>
+          {page === "Brand Profile" && <section><PageHeader title="Brand Brain" description="Save the context agents should use when creating, adapting and reviewing content." /><div className="so-panel"><form onSubmit={saveBrand}><div className="so-field"><label>Brand voice</label><textarea rows={4} value={brand.voice || ""} onChange={(e) => setBrand((old) => ({ ...old, voice: e.target.value }))} placeholder="Describe tone, vocabulary, personality and writing style…" /></div><div className="so-field"><label>Target audience</label><textarea rows={3} value={brand.audience || ""} onChange={(e) => setBrand((old) => ({ ...old, audience: e.target.value }))} placeholder="Who are you trying to reach? What do they care about?" /></div><div className="so-field"><label>Brand and governance guidelines</label><textarea rows={5} value={brand.guidelines || ""} onChange={(e) => setBrand((old) => ({ ...old, guidelines: e.target.value }))} placeholder="Product facts, claims to avoid, forbidden phrases, CTA rules and approval requirements…" /></div><div className="so-grid so-grid-2"><div className="so-field"><label>Primary brand color</label><input type="color" value={brand.primaryColor || "#7568ed"} onChange={(e) => setBrand((old) => ({ ...old, primaryColor: e.target.value }))} /></div><div className="so-field"><label>Secondary brand color</label><input type="color" value={brand.secondaryColor || "#35b8c8"} onChange={(e) => setBrand((old) => ({ ...old, secondaryColor: e.target.value }))} /></div></div><button className="so-button so-primary" disabled={brandBusy}>{brandBusy ? "Saving…" : <><Check size={15} /> Save Brand Brain</>}</button></form></div></section>}
 
-                  {linked.length ? (
-                    linked.map((acc) => (
-                      <div className="list-row" key={acc.id}>
-                        <div className="row-main">
-                          <b>{acc.accountName || selectedPlatform}</b>
-                          <small>{acc.isActive ? "Profile saved" : "Inactive"}{acc.isDevelopment ? " · Authorization required for publishing" : " · Connected"}</small>
-                        </div>
-                        <Status value={acc.isActive ? "CONNECTED" : "DISCONNECTED"} />
-                        <button type="button" className="secondary small" onClick={() => toggleSocialAccount(acc)}>
-                          {acc.isActive ? "Disconnect" : "Reconnect"}
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="muted-note">
-                      No {prettyPlatform(selectedPlatform)} account added yet.
-                    </p>
-                  )}
-                </section>
-              );
-            })()}
-          </>
-        )}
-
-        {page === "AI Agents" && (
-          <div className="agent-workspace">
-            <article className="panel agent-composer agentic-engine-panel">
-              <div className="panel-head"><div><h3><Bot size={19} /> Autonomous Operations Engine</h3><p>Turn one source asset into a coordinated, brand-aware multi-channel campaign.</p></div><Gauge size={20} /></div>
-              <div className="agentic-metrics"><div><b>{agentUsage.totalUnits || 0}</b><small>Agent actions this month</small></div><div><b>{data.content.length}</b><small>Content assets</small></div><div><b>{data.approvals.length}</b><small>Awaiting approval</small></div><div><b>{accountList.filter(a => a.isActive).length}</b><small>Profiles registered</small></div></div>
-              <form className="agent-form" onSubmit={runRepurpose}>
-                <label>Source asset<textarea rows="5" required minLength="20" maxLength="12000" value={repurposeForm.source} onChange={e => setRepurposeForm({ ...repurposeForm, source: e.target.value })} placeholder="Paste a blog post, podcast transcript, video notes, voice-note transcript or campaign brief…" /></label>
-                <div className="form-grid"><label>Source type<select value={repurposeForm.sourceType} onChange={e => setRepurposeForm({ ...repurposeForm, sourceType: e.target.value })}><option value="brief">Campaign brief</option><option value="article">Article / blog</option><option value="podcast">Podcast transcript</option><option value="video">Video transcript</option><option value="voice-note">Voice note transcript</option><option value="url">URL context (paste extracted text)</option></select></label><label>Campaign objective<input value={repurposeForm.objective} onChange={e => setRepurposeForm({ ...repurposeForm, objective: e.target.value })} /></label></div>
-                <div><b className="field-label">Publish destinations</b><div className="agent-platforms">{platforms.map(platform => <label key={platform}><input type="checkbox" checked={repurposeForm.platforms.includes(platform)} onChange={e => setRepurposeForm(f => ({ ...f, platforms: e.target.checked ? [...f.platforms, platform] : f.platforms.filter(p => p !== platform) }))} />{prettyPlatform(platform)}</label>)}</div></div>
-                <div className="agent-form-footer"><small className="muted">Creates native drafts with distinct hooks, structure, CTAs and creative direction. Every draft requires review before publishing.</small><button type="submit" className="primary" disabled={repurposeBusy || !repurposeForm.source.trim() || !repurposeForm.platforms.length}>{repurposeBusy ? <LoaderCircle className="spin" size={16} /> : <Sparkles size={16} />}{repurposeBusy ? "Repurposing…" : "Run repurposing engine"}</button></div>
-              </form>
-            </article>
-            <article className="panel"><div className="panel-head"><div><h3><ScanSearch size={18} /> Inbox intent triage</h3><p>Detect buying signals and draft brand-aware replies. Nothing is sent automatically.</p></div><MessageSquare size={19} /></div>
-              {inboxList.filter(i => !i.isRead).slice(0, 6).map(item => <div className="list-row" key={item.id}><div className="row-main"><b>{item.author} · {prettyPlatform(item.platform)}</b><small>{item.message}</small>{triageResults[item.id] && <pre className="triage-result">{triageResults[item.id]}</pre>}</div><button className="secondary small" type="button" onClick={() => triageInboxItem(item)}>Triage with AI</button></div>)}
-              {!inboxList.some(i => !i.isRead) && <p className="muted-note">New comments and DMs will appear here when a supported platform webhook is connected.</p>}
-            </article>
-            <article className="panel agent-composer"><div className="panel-head"><div><h3><Activity size={18} /> Self-optimizing calendar agent</h3><p>Analyze available performance snapshots and scheduled posts to recommend measurable experiments.</p></div><CalendarDays size={19} /></div><button type="button" className="primary" disabled={strategicBusy} onClick={() => runStrategicAgent("calendar")}>{strategicBusy ? "Analyzing…" : "Analyze my calendar"}</button></article>
-            <article className="panel agent-composer"><div className="panel-head"><div><h3><AlertCircle size={18} /> Trend & crisis intervention</h3><p>Review emerging trends, customer feedback or reputation signals. SocialOps will recommend actions, not auto-publish or reply.</p></div><ScanSearch size={19} /></div><label>Signals / observations<textarea rows="4" minLength="10" value={trendSignals} onChange={e => setTrendSignals(e.target.value)} placeholder="Paste customer feedback, a trend observation, campaign context or a developing issue…" /></label><button type="button" className="primary" disabled={strategicBusy || trendSignals.trim().length < 10} onClick={() => runStrategicAgent("trend")}>{strategicBusy ? "Reviewing…" : "Run trend & risk scan"}</button>{strategicResult && <pre className="triage-result strategic-result">{strategicResult}</pre>}</article>
-            <article className="panel agent-composer growth-launch-panel">
-              <div className="panel-head">
-                <div>
-                  <h3><Sparkles size={18} /> Autonomous Growth Studio</h3>
-                  <p>Tell SocialOps what you want to achieve. Your agents use your saved profiles and brand identity to build a tailored content sprint.</p>
-                </div>
-                <Target size={20} />
-              </div>
-              <div className="callout">
-                <Radio size={18} />
-                <div><b>{accountList.filter((account) => account.isActive).length} social profiles added</b><p>Add your handles in Social Accounts first. Profile handles inform the plan; official platform authorization is still required for publishing and analytics.</p></div>
-              </div>
-              <form className="agent-form" onSubmit={launchGrowthPlan}>
-                <label>
-                  Your growth goal
-                  <textarea rows="3" value={growthObjective} onChange={(e) => setGrowthObjective(e.target.value)} placeholder="e.g. Grow my Kenyan skincare brand among women aged 20–35 and turn engagement into online orders." required minLength="10" />
-                </label>
-                <div className="agent-form-footer">
-                  <small className="muted">Creates 7 unique, platform-specific drafts with captions, hashtags, calls to action and visual direction. Drafts remain yours to review.</small>
-                  <button type="submit" className="primary" disabled={growthBusy || accountList.filter((account) => account.isActive).length === 0}>
-                    {growthBusy ? <LoaderCircle className="spin" size={16} /> : <Sparkles size={16} />} {growthBusy ? "Building growth plan…" : "Build my growth plan"}
-                  </button>
-                </div>
-              </form>
-            </article>
-            <article className="panel agent-composer">
-              <div className="panel-head">
-                <div>
-                  <h3>AI Intelligence Command Center</h3>
-                  <p>Select an agent persona, choose a model provider, and run social workflows</p>
-                </div>
-                <Sparkles size={20} />
-              </div>
-
-              <form className="agent-form" onSubmit={submitAgent}>
-                <div className="form-grid">
-                  <label>
-                    Agent specialist
-                    <select value={agentRole} onChange={(e) => setAgentRole(e.target.value)}>
-                      <option value="Content Strategist">Content Strategist</option>
-                      <option value="Copywriter">Social Copywriter</option>
-                      <option value="Campaign Planner">Campaign Planner</option>
-                      <option value="Audience Analyst">Audience & Trend Analyst</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Model provider
-                    <select value={agentProvider} onChange={(e) => setAgentProvider(e.target.value)}>
-                      <option value="gemini">Gemini</option>
-                      <option value="groq">Groq (Llama 3.3)</option>
-                      <option value="openai">OpenAI</option>
-                      <option value="deepseek">DeepSeek</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label>
-                  Task brief & context
-                  <textarea
-                    className="agent-textarea"
-                    rows="7"
-                    required
-                    minLength="3"
-                    value={agentTask}
-                    onChange={(e) => setAgentTask(e.target.value)}
-                    placeholder="Describe your goal, target channel, tone, and deliverables in detail..."
-                  />
-                </label>
-
-                <div className="agent-form-footer">
-                  <small className="muted">Brand profile voice and audience guidelines are included automatically.</small>
-                  <button type="submit" className="primary" disabled={!agentTask.trim()}>
-                    <Sparkles size={16} /> Run agent
-                  </button>
-                </div>
-              </form>
-            </article>
-
-            <article className="panel">
-              <div className="panel-head">
-                <div>
-                  <h3>Intelligence outputs</h3>
-                  <p>{runList.length} run{runList.length === 1 ? "" : "s"} in workspace history</p>
-                </div>
-              </div>
-
-              {runList.length ? (
-                <div className="agent-runs-list">
-                  {runList.map((run) => (
-                    <div className="agent-run-card" key={run.id}>
-                      <div className="agent-run-head">
-                        <div className="agent-run-title">
-                          <div className="agent-avatar"><Sparkles size={16} /></div>
-                          <div>
-                            <b>{run.agent}</b>
-                            {run.createdAt && <small>{new Date(run.createdAt).toLocaleString()}</small>}
-                          </div>
-                        </div>
-                        <div className="heading-actions">
-                          {run.result && (
-                            <button
-                              type="button"
-                              className="secondary small"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(run.result);
-                                flash("Output copied to clipboard.");
-                              }}
-                            >
-                              Copy output
-                            </button>
-                          )}
-                          <Status value={run.status} />
-                        </div>
-                      </div>
-
-                      <div className="agent-prompt-box">
-                        <span>PROMPT</span>
-                        <p>{run.task}</p>
-                      </div>
-
-                      {run.result && (
-                        <div className="agent-output-box">
-                          <span>RESPONSE</span>
-                          <div className="agent-output-text">{run.result}</div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  icon={Sparkles}
-                  title="No agent outputs yet"
-                  text="Write a brief above to generate content plans, hooks, or campaign strategies."
-                />
-              )}
-            </article>
-          </div>
-        )}
-
-        {page === "Analytics" && (() => {
-          const filteredMetrics = analyticsPlatformFilter === "ALL"
-            ? analyticsList
-            : analyticsList.filter((m) => (m.platform || "WORKSPACE") === analyticsPlatformFilter);
-
-          return (
-            <section className="dashboard-grid">
-              <article className="panel">
-                <div className="panel-head">
-                  <div><h3>Record performance metric</h3><p>Log channel snapshots or metrics from connected accounts</p></div>
-                  <Activity size={19} />
-                </div>
-                <form className="brand-form" onSubmit={recordMetric}>
-                  <label>
-                    Channel
-                    <select value={metricForm.platform} onChange={(e) => setMetricForm({ ...metricForm, platform: e.target.value })}>
-                      <option value="">Workspace-wide</option>
-                      {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    Metric name
-                    <input
-                      required
-                      value={metricForm.metric}
-                      onChange={(e) => setMetricForm({ ...metricForm, metric: e.target.value })}
-                      placeholder="e.g. Impressions, Reach, Engagement Rate"
-                    />
-                  </label>
-                  <label>
-                    Value
-                    <input
-                      type="number"
-                      step="any"
-                      required
-                      value={metricForm.value}
-                      onChange={(e) => setMetricForm({ ...metricForm, value: e.target.value })}
-                      placeholder="e.g. 12450"
-                    />
-                  </label>
-                  <button type="submit" className="primary"><Plus size={15} /> Save metric</button>
-                </form>
-              </article>
-
-              <article className="panel">
-                <div className="panel-head">
-                  <div><h3>Performance overview</h3><p>Platform metrics collected in workspace</p></div>
-                  <select value={analyticsPlatformFilter} onChange={(e) => setAnalyticsPlatformFilter(e.target.value)}>
-                    <option value="ALL">All channels</option>
-                    <option value="WORKSPACE">Workspace-wide</option>
-                    {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                  </select>
-                </div>
-
-                {filteredMetrics.length ? (
-                  <div className="analytics-grid">
-                    {filteredMetrics.map((metric) => (
-                      <article key={metric.id}>
-                        <small>{metric.metric}</small>
-                        <b>{Number(metric.value).toLocaleString()}</b>
-                        <span>
-                          {metric.platform ? prettyPlatform(metric.platform) : "Workspace"}
-                          {metric.capturedAt ? ` · ${new Date(metric.capturedAt).toLocaleDateString()}` : ""}
-                        </span>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyState
-                    icon={Activity}
-                    title="No analytics data yet"
-                    text="Record a metric snapshot on the left to view performance."
-                  />
-                )}
-              </article>
-            </section>
-          );
-        })()}
-
-        {page === "Competitor Research" && (
-          <section className="dashboard-grid">
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Track competitor</h3><p>Add competitor channels and positioning notes for your workspace</p></div>
-                <Target size={19} />
-              </div>
-              <form className="brand-form" onSubmit={saveCompetitor}>
-                <label>
-                  Competitor / brand name
-                  <input
-                    required
-                    value={competitorForm.name}
-                    onChange={(e) => setCompetitorForm({ ...competitorForm, name: e.target.value })}
-                    placeholder="e.g. Acme Social"
-                  />
-                </label>
-                <label>
-                  Channel
-                  <select value={competitorForm.platform} onChange={(e) => setCompetitorForm({ ...competitorForm, platform: e.target.value })}>
-                    {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Handle
-                  <input
-                    required
-                    value={competitorForm.handle}
-                    onChange={(e) => setCompetitorForm({ ...competitorForm, handle: e.target.value })}
-                    placeholder="e.g. acmesocial"
-                  />
-                </label>
-                <label>
-                  Profile URL (optional)
-                  <input
-                    type="url"
-                    value={competitorForm.profileUrl}
-                    onChange={(e) => setCompetitorForm({ ...competitorForm, profileUrl: e.target.value })}
-                    placeholder="https://..."
-                  />
-                </label>
-                <label>
-                  Reported followers (optional)
-                  <input
-                    type="number"
-                    min="0"
-                    value={competitorForm.followers}
-                    onChange={(e) => setCompetitorForm({ ...competitorForm, followers: e.target.value })}
-                    placeholder="e.g. 25000"
-                  />
-                </label>
-                <label>
-                  Content & positioning notes
-                  <textarea
-                    rows="4"
-                    value={competitorForm.notes}
-                    onChange={(e) => setCompetitorForm({ ...competitorForm, notes: e.target.value })}
-                    placeholder="Posting cadence, hooks, formats, and campaign angles..."
-                  />
-                </label>
-                <button type="submit" className="primary"><Plus size={15} /> Save competitor</button>
-              </form>
-            </article>
-
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Tracked competitors</h3><p>{competitorList.length} saved in workspace</p></div>
-              </div>
-              {competitorList.length ? (
-                competitorList.map((comp) => (
-                  <div className="list-row" key={comp.id}>
-                    <div className="agent-avatar"><Target size={16} /></div>
-                    <div className="row-main">
-                      <b>{comp.name} <small>· {prettyPlatform(comp.platform)} · @{comp.handle}</small></b>
-                      <small>
-                        {comp.followers != null ? `${Number(comp.followers).toLocaleString()} followers · ` : ""}
-                        {comp.notes || "No notes recorded"}
-                      </small>
-                      {comp.profileUrl && <small className="muted">{comp.profileUrl}</small>}
-                    </div>
-                    <button type="button" className="icon-button" title="Remove competitor" onClick={() => removeCompetitor(comp.id)}>
-                      <X size={15} />
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={Target}
-                  title="No competitors tracked yet"
-                  text="Add competitor profiles on the left to build your workspace research log."
-                />
-              )}
-            </article>
-          </section>
-        )}
-
-        {page === "Social Listening" && (() => {
-          const matches = inboxList.filter((item) => {
-            const matchesPlatform = listeningPlatform === "ALL" || item.platform === listeningPlatform;
-            const matchesText = !listeningQuery.trim()
-              || `${item.author || ""} ${item.message || ""}`.toLowerCase().includes(listeningQuery.toLowerCase());
-            return matchesPlatform && matchesText;
-          });
-          return (
-            <section className="panel">
-              <div className="panel-head">
-                <div><h3>Social listening</h3><p>Monitor keywords, handles, and mentions across workspace streams</p></div>
-                <div className="heading-actions">
-                  <select value={listeningPlatform} onChange={(e) => setListeningPlatform(e.target.value)}>
-                    <option value="ALL">All channels</option>
-                    {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div className="toolbar">
-                <div className="search-field">
-                  <Search size={16} />
-                  <input
-                    placeholder="Filter mentions, keywords, or authors..."
-                    value={listeningQuery}
-                    onChange={(e) => setListeningQuery(e.target.value)}
-                  />
-                </div>
-                <span className="muted">{matches.length} matches</span>
-              </div>
-              {matches.length ? (
-                matches.map((item) => (
-                  <div className="list-row" key={item.id}>
-                    <div className="message-avatar"><Search size={16} /></div>
-                    <div className="row-main">
-                      <b>{item.author} <small>· {prettyPlatform(item.platform)}</small></b>
-                      <small>{item.message}</small>
-                    </div>
-                    {item.receivedAt && <span className="pill">{new Date(item.receivedAt).toLocaleDateString()}</span>}
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={Search}
-                  title="No matching mentions"
-                  text="Messages ingested in Unified Inbox appear here for keyword and channel filtering."
-                />
-              )}
-            </section>
-          );
-        })()}
-
-        {page === "Campaigns" && (
-          <section className="dashboard-grid">
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Create campaign</h3><p>Group goals, primary channels, and campaign status</p></div>
-                <Layers3 size={19} />
-              </div>
-              <form className="brand-form" onSubmit={addCampaign}>
-                <label>
-                  Campaign name
-                  <input
-                    required
-                    value={campaignForm.name}
-                    onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })}
-                    placeholder="e.g. Q4 Product Launch"
-                  />
-                </label>
-                <label>
-                  Primary channel
-                  <select value={campaignForm.channel} onChange={(e) => setCampaignForm({ ...campaignForm, channel: e.target.value })}>
-                    {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Objective & notes
-                  <textarea
-                    rows="3"
-                    value={campaignForm.objective}
-                    onChange={(e) => setCampaignForm({ ...campaignForm, objective: e.target.value })}
-                    placeholder="Target audience, CTA, or KPI goal..."
-                  />
-                </label>
-                <button type="submit" className="primary"><Plus size={15} /> Save campaign</button>
-              </form>
-            </article>
-
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Campaigns</h3><p>{campaigns.length} active in workspace</p></div>
-              </div>
-              {campaigns.length ? (
-                campaigns.map((camp) => (
-                  <div className="list-row" key={camp.id}>
-                    <div className="agent-avatar"><Layers3 size={16} /></div>
-                    <div className="row-main">
-                      <b>{camp.name} <small>· {prettyPlatform(camp.channel)}</small></b>
-                      <small>{camp.objective || "No objective specified"}</small>
-                    </div>
-                    <Status value={camp.status} />
-                    <button
-                      type="button"
-                      className="icon-button"
-                      title="Delete campaign"
-                      onClick={() => setCampaigns((prev) => prev.filter((c) => c.id !== camp.id))}
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={Layers3}
-                  title="No campaigns yet"
-                  text="Create a campaign on the left to organize your social initiatives."
-                />
-              )}
-            </article>
-          </section>
-        )}
-
-        {page === "Automations" && (
-          <section className="dashboard-grid">
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Create automation</h3><p>Automatically run actions when workspace events occur</p></div>
-                <WandSparkles size={19} />
-              </div>
-              <form className="brand-form" onSubmit={createAutomation}>
-                <label>
-                  Rule name
-                  <input
-                    required
-                    minLength="2"
-                    value={ruleForm.name}
-                    onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
-                    placeholder="e.g. Auto-submit new drafts for review"
-                  />
-                </label>
-                <label>
-                  When this happens (Trigger)
-                  <select value={ruleForm.trigger} onChange={(e) => setRuleForm({ ...ruleForm, trigger: e.target.value })}>
-                    <option value="CONTENT_CREATED">Draft created</option>
-                    <option value="APPROVAL_REQUESTED">Approval requested</option>
-                    <option value="CONTENT_APPROVED">Content approved</option>
-                  </select>
-                </label>
-                <label>
-                  Do this (Action)
-                  <select value={ruleForm.action} onChange={(e) => setRuleForm({ ...ruleForm, action: e.target.value })}>
-                    <option value="REQUEST_APPROVAL">Send to approval queue</option>
-                    <option value="RUN_AGENT">Queue agent task</option>
-                  </select>
-                </label>
-                {ruleForm.action === "RUN_AGENT" && (
-                  <label>
-                    Agent prompt (supports {"{{title}}"} and {"{{body}}"})
-                    <textarea
-                      rows="3"
-                      value={ruleForm.agentTask}
-                      onChange={(e) => setRuleForm({ ...ruleForm, agentTask: e.target.value })}
-                      placeholder="Write 3 social captions for: {{title}}"
-                    />
-                  </label>
-                )}
-                <button type="submit" className="primary"><Plus size={15} /> Save automation</button>
-              </form>
-            </article>
-
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Active rules</h3><p>{automationList.length} configured in workspace</p></div>
-              </div>
-              {automationList.length ? (
-                automationList.map((rule) => (
-                  <div className="list-row" key={rule.id}>
-                    <div className="agent-avatar"><WandSparkles size={16} /></div>
-                    <div className="row-main">
-                      <b>{rule.name}</b>
-                      <small>{rule.trigger} → {rule.action} · Runs: {rule.runCount || 0}</small>
-                    </div>
-                    <Status value={rule.enabled ? "ACTIVE" : "PAUSED"} />
-                    <button type="button" className="secondary small" onClick={() => toggleAutomation(rule)}>
-                      {rule.enabled ? "Pause" : "Enable"}
-                    </button>
-                    <button type="button" className="icon-button" title="Delete rule" onClick={() => deleteAutomation(rule.id)}>
-                      <X size={15} />
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={WandSparkles}
-                  title="No automations yet"
-                  text="Create a rule on the left to automate reviews or agent tasks."
-                />
-              )}
-            </article>
-          </section>
-        )}
-
-        {page === "Approvals" && (
-          <section className="panel">
-            <div className="panel-head">
-              <div><h3>Approval queue</h3><p>Review content before it enters the publishing queue</p></div>
-              <span className="pill">{approvalList.length} pending</span>
-            </div>
-            {approvalList.length ? (
-              approvalList.map((approval) => (
-                <div className="list-row" key={approval.id}>
-                  <div className="approval-icon"><ShieldCheck size={18} /></div>
-                  <div className="row-main">
-                    <b>{approval.content?.title || "Content review request"}</b>
-                    <small className="approval-content-preview">{approval.content?.body || "No caption available"}</small>
-                    <small>Submitted {approval.createdAt ? new Date(approval.createdAt).toLocaleString() : ""}</small>
-                  </div>
-                  <button type="button" className="secondary small" onClick={() => shareApproval(approval.id)}><Share2 size={13} /> Client link</button>
-                  <button type="button" className="secondary small" onClick={() => approvalDecision(approval.id, "REJECTED")}>Reject</button>
-                  <button type="button" className="primary small" onClick={() => approvalDecision(approval.id, "APPROVED")}>Approve</button>
-                </div>
-              ))
-            ) : (
-              <EmptyState
-                icon={CheckCircle2}
-                title="All caught up"
-                text="Content submitted for review will appear here."
-              />
-            )}
-          </section>
-        )}
-
-        {page === "Unified Inbox" && (() => {
-          const items = inboxFilter === "UNREAD"
-            ? inboxList.filter((item) => !item.isRead)
-            : inboxList;
-
-          return (
-            <section className="dashboard-grid">
-              <article className="panel">
-                <div className="panel-head">
-                  <div><h3>Log / test incoming message</h3><p>Record a DM, comment, or mention into the workspace inbox</p></div>
-                  <Inbox size={19} />
-                </div>
-                <form className="brand-form" onSubmit={createInboxMessage}>
-                  <label>
-                    Channel
-                    <select value={inboxForm.platform} onChange={(e) => setInboxForm({ ...inboxForm, platform: e.target.value })}>
-                      {platforms.map((p) => <option key={p} value={p}>{prettyPlatform(p)}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    Sender / handle
-                    <input
-                      required
-                      value={inboxForm.author}
-                      onChange={(e) => setInboxForm({ ...inboxForm, author: e.target.value })}
-                      placeholder="e.g. @alex_dev"
-                    />
-                  </label>
-                  <label>
-                    Message
-                    <textarea
-                      required
-                      rows="3"
-                      value={inboxForm.message}
-                      onChange={(e) => setInboxForm({ ...inboxForm, message: e.target.value })}
-                      placeholder="Incoming comment or direct message..."
-                    />
-                  </label>
-                  <button type="submit" className="primary"><Plus size={15} /> Add message</button>
-                </form>
-              </article>
-
-              <article className="panel">
-                <div className="panel-head">
-                  <div>
-                    <h3>Unified inbox</h3>
-                    <p>{inboxList.filter((i) => !i.isRead).length} unread · {inboxList.length} total</p>
-                  </div>
-                  <div className="heading-actions">
-                    <button
-                      type="button"
-                      className={inboxFilter === "ALL" ? "primary small" : "secondary small"}
-                      onClick={() => setInboxFilter("ALL")}
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      className={inboxFilter === "UNREAD" ? "primary small" : "secondary small"}
-                      onClick={() => setInboxFilter("UNREAD")}
-                    >
-                      Unread
-                    </button>
-                  </div>
-                </div>
-
-                {items.length ? (
-                  items.map((item) => (
-                    <div className="list-row" key={item.id}>
-                      <div className="message-avatar"><MessageSquare size={16} /></div>
-                      <div className="row-main">
-                        <b>{item.author} <small>· {prettyPlatform(item.platform)}</small></b>
-                        <small>{item.message}</small>
-                        {item.receivedAt && <small className="muted">{new Date(item.receivedAt).toLocaleString()}</small>}
-                      </div>
-                      <span className={`pill ${item.isRead ? "" : "pill-new"}`}>{item.isRead ? "Read" : "New"}</span>
-                      {!item.isRead && (
-                        <button type="button" className="secondary small" onClick={() => markInboxRead(item.id)}>
-                          Mark read
-                        </button>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <EmptyState
-                    icon={Inbox}
-                    title={inboxFilter === "UNREAD" ? "No unread messages" : "Your inbox is waiting"}
-                    text="Add a message on the left or connect webhook integrations to collect conversations here."
-                  />
-                )}
-              </article>
-            </section>
-          );
-        })()}
-
-        {page === "Team" && (
-          <section className="dashboard-grid">
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Add team member</h3><p>Assign workspace roles for content and review</p></div>
-                <Users size={19} />
-              </div>
-              <form className="brand-form" onSubmit={addTeamMember}>
-                <label>
-                  Name
-                  <input
-                    required
-                    value={teamForm.name}
-                    onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
-                    placeholder="e.g. Jane Doe"
-                  />
-                </label>
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    required
-                    value={teamForm.email}
-                    onChange={(e) => setTeamForm({ ...teamForm, email: e.target.value })}
-                    placeholder="jane@example.com"
-                  />
-                </label>
-                <label>
-                  Role
-                  <select value={teamForm.role} onChange={(e) => setTeamForm({ ...teamForm, role: e.target.value })}>
-                    <option value="Admin">Admin</option>
-                    <option value="Editor">Editor</option>
-                    <option value="Reviewer">Reviewer</option>
-                  </select>
-                </label>
-                <button type="submit" className="primary"><Plus size={15} /> Add member</button>
-              </form>
-            </article>
-
-            <article className="panel">
-              <div className="panel-head">
-                <div><h3>Workspace team</h3><p>{teamMembers.length} member{teamMembers.length === 1 ? "" : "s"}</p></div>
-              </div>
-              {teamMembers.length ? (
-                teamMembers.map((member) => (
-                  <div className="list-row" key={member.id}>
-                    <div className="agent-avatar"><Users size={16} /></div>
-                    <div className="row-main">
-                      <b>{member.name}</b>
-                      <small>{member.email}</small>
-                    </div>
-                    <span className="pill">{member.role}</span>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      title="Remove member"
-                      onClick={() => setTeamMembers((prev) => prev.filter((m) => m.id !== member.id))}
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={Users}
-                  title="No team members added yet"
-                  text="Add collaborators on the left to track workspace responsibilities."
-                />
-              )}
-            </article>
-          </section>
-        )}
-
-        {page === "Brand Profile" && (
-          <section className="panel">
-            <div className="panel-head">
-              <div><h3>Brand identity</h3><p>Give your content and agents a consistent foundation</p></div>
-              <Hash size={18} />
-            </div>
-            <form className="brand-form" onSubmit={saveBrand}>
-              <label>
-                Brand voice
-                <textarea
-                  rows="3"
-                  value={brand.voice}
-                  onChange={(e) => setBrand({ ...brand, voice: e.target.value })}
-                  placeholder="e.g. Confident, helpful, optimistic and direct"
-                />
-              </label>
-              <label>
-                Target audience
-                <textarea
-                  rows="3"
-                  value={brand.audience}
-                  onChange={(e) => setBrand({ ...brand, audience: e.target.value })}
-                  placeholder="Who are you creating content for?"
-                />
-              </label>
-              <label>
-                Brand guidelines
-                <textarea
-                  rows="5"
-                  value={brand.guidelines}
-                  onChange={(e) => setBrand({ ...brand, guidelines: e.target.value })}
-                  placeholder="Key messages, words to use or avoid, visual direction..."
-                />
-              </label>
-              <button type="submit" className="primary">Save brand profile</button>
-            </form>
-          </section>
-        )}
-
-        {page === "Settings" && (
-          <section className="panel">
-            <div className="panel-head">
-              <div><h3>Workspace settings</h3><p>Manage workspace labels and session</p></div>
-              <Settings2 size={18} />
-            </div>
-            <form className="brand-form" onSubmit={saveWorkspacePreferences}>
-              <label>
-                Organization name
-                <input
-                  required
-                  minLength="2"
-                  value={workspaceSettings.organizationName}
-                  onChange={(e) => setWorkspaceSettings({ ...workspaceSettings, organizationName: e.target.value })}
-                />
-              </label>
-              <label>
-                Workspace name
-                <input
-                  required
-                  minLength="2"
-                  value={workspaceSettings.workspaceName}
-                  onChange={(e) => setWorkspaceSettings({ ...workspaceSettings, workspaceName: e.target.value })}
-                />
-              </label>
-              <div className="form-actions">
-                <button type="button" className="secondary" onClick={resetWorkspaceSession}>Switch / reset workspace</button>
-                <button type="submit" className="primary">Save settings</button>
-              </div>
-            </form>
-          </section>
-        )}
-
-        <footer>
-          <span>◈ SOCIALOPS AI</span>
-          <span>Independent social media operations platform</span>
-          <span>Workspace: {workspaceId}</span>
-        </footer>
-      </main>
+          {page === "Settings" && <section><PageHeader title="Workspace Settings" description="Review the active workspace context and API connection." /><div className="so-panel"><div className="so-grid so-grid-2"><div><div className="so-stat-label">Workspace</div><h3>{workspaceName}</h3></div><div><div className="so-stat-label">Organization</div><h3>{organizationName}</h3></div><div><div className="so-stat-label">Workspace ID</div><p className="so-output-text">{workspaceId}</p></div><div><div className="so-stat-label">API base URL</div><p className="so-output-text">{API_BASE}</p></div></div><div className="so-divider" /><div className="so-row so-wrap"><button className="so-button so-secondary" onClick={load}><RefreshCw size={15} /> Reload workspace data</button><button className="so-button so-danger" onClick={logoutLocal}><LogOut size={15} /> Disconnect this browser</button></div><p className="so-muted so-small" style={{ marginTop: 14 }}>Disconnecting removes the saved workspace ID from this browser only. It does not delete the workspace or cancel a subscription.</p></div></section>}
+        </main>
+      </section>
+      {selectedContent && <ContentDetailModal item={selectedContent} onClose={() => setSelectedContent(null)} onEdit={editContent} onGovernance={runGovernance} onApproval={requestApproval} onVisual={createContentVisual} onSchedule={publishNow} />}
     </div>
   );
 }
 
-function pageDescription(page) {
-  return ({
-    Overview: "Your command center for everything social.",
-    "Content Studio": "Create, organize and prepare content for every channel.",
-    "Publishing Calendar": "Keep your publishing workflow organized.",
-    "Social Accounts": "Manage the channels connected to your workspace.",
-    "AI Agents": "Coordinate intelligent workflows for your social operation.",
-    Approvals: "Keep your brand safe with a review process.",
-    "Unified Inbox": "Bring your social conversations into one place.",
-    Analytics: "Understand what is working across your channels.",
-    "Competitor Research": "Track competitor accounts, audiences, and content angles.",
-    "Social Listening": "Filter conversations and mentions across channels.",
-    Campaigns: "Organize campaigns and objectives across channels.",
-    Automations: "Automate repetitive content and review workflows.",
-    Team: "Manage workspace collaborators and roles.",
-    "Brand Profile": "Define the voice and guidelines behind your brand.",
-    Settings: "Configure workspace preferences and connection details.",
-  })[page] || "Manage this part of your social media operation.";
+function readLocalArray(key) {
+  try { const value = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(value) ? value : []; }
+  catch { return []; }
 }
 
-function prettyPlatform(value = "") {
-  return value === "X" ? "X" : value.charAt(0) + value.slice(1).toLowerCase();
+function PageHeader({ title, description, actions }) {
+  return <div className="so-app-header"><div><h1>{title}</h1><p>{description}</p></div>{actions && <div className="so-row so-wrap">{actions}</div>}</div>;
 }
 
-function Status({ value }) {
-  return <span className={`status status-${String(value || "draft").toLowerCase()}`}>{String(value || "DRAFT").replaceAll("_", " ")}</span>;
+function StatCard({ label, value, icon: Icon, foot }) {
+  return <article className="so-panel"><div className="so-row so-between"><span className="so-stat-label">{label}</span><span className="so-module-icon"><Icon size={17} /></span></div><div className="so-stat-value">{value}</div>{foot && <div className="so-stat-foot">{foot}</div>}</article>;
 }
 
-function ContentRow({ item, onView, onEdit, onReview, onApprove, onPublish }) {
-  return (
-    <div className="content-row">
-      <div className="content-type"><FileText size={17} /></div>
-      <div className="row-main">
-        <b>{item.title}</b>
-        <small>{item.body || "No caption added"}</small>
-      </div>
-      {item.platform && <span className="platform-tag">{prettyPlatform(item.platform)}</span>}
-      <Status value={item.status} />
-      <div className="content-row-actions">
-        <button type="button" className="secondary small" onClick={onView}>Read</button>
-        {onEdit && <button type="button" className="secondary small" onClick={onEdit}>Edit</button>}
-        {onReview && <button type="button" className="secondary small" onClick={onReview}>Submit for review</button>}
-        {onApprove && <button type="button" className="primary small" onClick={onApprove}>Approve</button>}
-        {onPublish && <button type="button" className="primary small" onClick={onPublish}>Publish now</button>}
-      </div>
-    </div>
-  );
+function OverviewPage({ data, agentUsage, setPage, onRefresh }) {
+  const publishedCount = data.calendar.filter((item) => String(item.status || "").toUpperCase() === "PUBLISHED").length;
+  return <section><PageHeader title="Workspace overview" description="A live snapshot of your content operation, connected accounts and agent activity." actions={<button className="so-button so-secondary" onClick={onRefresh}><RefreshCw size={15} /> Refresh data</button>} /><div className="so-grid so-grid-4" style={{ marginBottom: 18 }}><StatCard label="Content drafts" value={data.content.length} icon={FileText} /><StatCard label="Scheduled items" value={data.calendar.length - publishedCount} icon={CalendarDays} /><StatCard label="Active accounts" value={data.accounts.filter((account) => account.isActive !== false && !account.isDevelopment).length} icon={Radio} /><StatCard label="Agent runs" value={data.runs.length} icon={Sparkles} /></div><div className="so-grid so-grid-2"><div className="so-panel"><div className="so-row so-between"><h2 className="so-section-title">Recent content</h2><button className="so-text-button" onClick={() => setPage("Content Studio")}>Open studio<ChevronRight size={14} /></button></div>{data.content.slice(0, 5).length ? <div className="so-list">{data.content.slice(0, 5).map((item) => <div className="so-list-item" key={item.id}><div><h3>{item.title || "Untitled post"}</h3><p>{safeText(item.body, "No content preview available.").slice(0, 140)}</p></div><span className="so-pill">{prettyPlatform(item.platform)}</span></div>)}</div> : <div className="so-empty">No content yet. Start with one source idea in Content Studio.</div>}</div><div className="so-panel"><div className="so-row so-between"><h2 className="so-section-title">Operational health</h2><Gauge size={18} color="#9b91ff" /></div><div className="so-row so-between"><span className="so-stat-label">Agent actions used</span><strong>{Number(agentUsage.totalUnits || agentUsage.used || 0).toLocaleString()} / {Number(agentUsage.limitUnits || agentUsage.limit || 0).toLocaleString()}</strong></div><div className="so-progress" style={{ margin: "10px 0 18px" }}><span style={{ width: `${Math.min(100, (Number(agentUsage.totalUnits || agentUsage.used || 0) / Math.max(1, Number(agentUsage.limitUnits || agentUsage.limit || 1))) * 100)}%` }} /></div><div className="so-list-item"><div><h3>Approval queue</h3><p>Content items waiting for review</p></div><strong>{data.approvals.length}</strong></div><div className="so-list-item" style={{ marginTop: 9 }}><div><h3>Inbox conversations</h3><p>Conversations available for triage</p></div><strong>{data.inbox.length}</strong></div><div className="so-form-actions"><button className="so-button so-secondary" onClick={() => setPage("Approvals")}>Review approvals</button><button className="so-button so-secondary" onClick={() => setPage("Unified Inbox")}>Open inbox</button></div></div></div><div className="so-panel" style={{ marginTop: 16 }}><div className="so-row so-between"><div><h2 className="so-section-title">Execution timeline</h2><p className="so-muted so-small">Latest agent runs recorded for this workspace.</p></div><button className="so-text-button" onClick={() => setPage("AI Agents")}>Open agents<ChevronRight size={14} /></button></div>{data.runs.slice(0, 6).length ? <div className="so-list">{data.runs.slice(0, 6).map((run) => <div className="so-list-item" key={run.id}><div><h3>{run.agent || run.type || "Agent execution"}</h3><p>{run.status || "Run recorded"} · {formatDate(run.createdAt || run.startedAt)}</p></div><span className="so-pill">{run.provider || "AI"}</span></div>)}</div> : <div className="so-empty">No agent executions recorded yet.</div>}</div></section>;
 }
 
-function EmptyState({ icon: Icon, title, text, action, onAction }) {
-  return (
-    <div className="empty-state">
-      <div className="empty-icon"><Icon size={21} /></div>
-      <b>{title}</b>
-      <p>{text}</p>
-      {action && <button type="button" className="secondary" onClick={onAction}>{action} <ChevronRight size={14} /></button>}
-    </div>
-  );
+function ContentList({ items, onEdit, onGovernance, onApproval, onOpen, onVisual, onSchedule }) {
+  if (!items.length) return <div className="so-empty">No content matches your search. Create a draft or run the repurposing agent.</div>;
+  return <div className="so-list">{items.map((item) => <article className="so-panel" key={item.id}><div className="so-row so-between"><div className="so-row so-wrap"><span className="so-pill">{prettyPlatform(item.platform)}</span><span className="so-pill">{item.status || "DRAFT"}</span><span className="so-muted so-small">{formatDate(item.updatedAt || item.createdAt)}</span></div><button className="so-icon-button" aria-label="View content details" onClick={() => onOpen(item)}><ExternalLink size={15} /></button></div><h3 style={{ fontSize: 15, margin: "13px 0 7px" }}>{item.title || "Untitled post"}</h3><p className="so-output-text">{safeText(item.body, "No body provided.").slice(0, 480)}{safeText(item.body).length > 480 ? "…" : ""}</p>{item.visualSvg && <div style={{ marginTop: 12 }}><img alt="Generated branded post visual" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.visualSvg)}`} style={{ width: "min(100%, 240px)", borderRadius: 10, border: "1px solid #30435e" }} /></div>}<div className="so-form-actions"><button className="so-button so-secondary" onClick={() => onEdit(item)}>Edit</button><button className="so-button so-secondary" onClick={() => onGovernance(item)}><ShieldCheck size={14} /> Brand check</button><button className="so-button so-secondary" onClick={() => onVisual(item)}><Palette size={14} /> Generate visual</button><button className="so-button so-secondary" onClick={() => onApproval(item.id)}><CheckCircle2 size={14} /> Request approval</button><button className="so-button so-primary" onClick={() => onSchedule(item)}><CalendarDays size={14} /> Queue post</button></div></article>)}</div>;
 }
 
-function Checklist({ rows }) {
-  return (
-    <div className="checklist">
-      {rows.map(([label, done, action]) => (
-        <button type="button" key={label} onClick={action} className="check-row">
-          <span className={done ? "check done" : "check"}>{done && <Check size={12} />}</span>
-          <span className={done ? "completed" : ""}>{label}</span>
-          <ChevronRight size={15} />
-        </button>
-      ))}
-    </div>
-  );
+function ScheduleList({ items }) {
+  if (!items.length) return <div className="so-empty">No scheduled posts were returned by the calendar API.</div>;
+  return <div className="so-list">{items.map((item) => <div className="so-list-item" key={item.id}><div><h3>{item.content?.title || item.title || "Scheduled post"}</h3><p>{prettyPlatform(item.platform || item.socialAccount?.platform)} · {formatDate(item.scheduledAt || item.publishAt || item.createdAt)}</p><p className="so-small">{item.account?.username || item.socialAccount?.username || item.socialAccount?.handle || "Social account"}</p></div><span className={`so-pill ${String(item.status).toUpperCase() === "PUBLISHED" ? "good" : "warn"}`}>{item.status || "Scheduled"}</span></div>)}</div>;
 }
 
-function PublicApprovalReview({ token }) {
-  const [review, setReview] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  const [decision, setDecision] = useState("");
-  useEffect(() => { request(`/public/reviews/${encodeURIComponent(token)}`).then(setReview).catch(e => setError(e.message)); }, [token]);
-  async function decide(value) {
-    setBusy(true); setError("");
-    try { await request(`/public/reviews/${encodeURIComponent(token)}/decision`, { method: "POST", body: JSON.stringify({ decision: value, note }) }); setDecision(value); }
-    catch (e) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-  return <main className="public-review-shell"><section className="panel public-review-card"><div className="eyebrow">SOCIALOPS CLIENT REVIEW</div><h1>Review campaign content</h1>{error && <p className="billing-error" role="alert">{error}</p>}{decision ? <div className="callout"><CheckCircle2 /><div><b>Decision recorded: {decision.toLowerCase()}</b><p>The workspace owner has been notified through the approval record.</p></div></div> : review ? <><div className="pill">{prettyPlatform(review.content.platform || "MULTI-CHANNEL")}</div><h2>{review.content.title}</h2><div className="public-review-copy">{review.content.body}</div><label>Feedback (optional)<textarea rows="3" value={note} onChange={e => setNote(e.target.value)} /></label><div className="heading-actions"><button className="secondary" disabled={busy} onClick={() => decide("REJECTED")}>Request changes</button><button className="primary" disabled={busy} onClick={() => decide("APPROVED")}>{busy ? "Submitting…" : "Approve content"}</button></div><small className="muted-note">This secure review link expires automatically and can only be used once.</small></> : <p>Loading review…</p>}</section></main>;
+function ContentDetailModal({ item, onClose, onEdit, onGovernance, onApproval, onVisual, onSchedule }) {
+  return <div className="so-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="so-modal so-panel" role="dialog" aria-modal="true" aria-label="Content details"><div className="so-row so-between"><div className="so-eyebrow">CONTENT DETAILS</div><button className="so-icon-button" onClick={onClose} aria-label="Close details"><X size={16} /></button></div><h2>{item.title || "Untitled post"}</h2><div className="so-row so-wrap"><span className="so-pill">{prettyPlatform(item.platform)}</span><span className="so-pill">{item.status || "DRAFT"}</span></div><p className="so-output-text" style={{ marginTop: 18 }}>{item.body || "No content body."}</p>{item.visualSvg && <img alt="Generated content visual" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.visualSvg)}`} style={{ maxWidth: "100%", maxHeight: 400, borderRadius: 12, marginTop: 14 }} />}<div className="so-form-actions"><button className="so-button so-secondary" onClick={() => onEdit(item)}>Edit</button><button className="so-button so-secondary" onClick={() => onGovernance(item)}>Governance check</button><button className="so-button so-secondary" onClick={() => onVisual(item)}>Generate visual</button><button className="so-button so-secondary" onClick={() => onApproval(item.id)}>Request approval</button><button className="so-button so-primary" onClick={() => onSchedule(item)}>Queue post</button></div></div><style>{`.so-modal-backdrop{position:fixed;inset:0;z-index:80;background:#020611c9;display:grid;place-items:center;padding:18px}.so-modal{width:min(720px,100%);max-height:90vh;overflow:auto}.so-modal h2{font-size:22px;margin:14px 0}.so-text-button{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:#a9a0ff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.so-live-dot{width:7px;height:7px;border-radius:50%;background:#49d7a0;display:inline-block;box-shadow:0 0 12px #49d7a0}`}</style></div>;
 }
 
-function RouterRoot() {
+function createPosterSvg(item, brand = {}) {
+  const palettes = {
+    INSTAGRAM: ["#241345", "#875cf4", "#f06ba9"], FACEBOOK: ["#102951", "#2765cf", "#36b6e8"],
+    LINKEDIN: ["#082d3c", "#087e8b", "#45c6a8"], X: ["#111827", "#374151", "#9ca3af"],
+    TIKTOK: ["#10101b", "#0f766e", "#e879f9"], YOUTUBE: ["#3a1018", "#dc2626", "#fb923c"],
+    PINTEREST: ["#4a101d", "#bd1e3b", "#fb7185"], THREADS: ["#171717", "#525252", "#d4d4d4"]
+  };
+  const platform = String(item.platform || "LINKEDIN").toUpperCase();
+  const [bg, defaultAccent, defaultAccent2] = palettes[platform] || palettes.LINKEDIN;
+  const accent = brand.primaryColor || defaultAccent;
+  const accent2 = brand.secondaryColor || defaultAccent2;
+  const title = escapeXml(String(item.title || "A fresh idea for your audience").slice(0, 90));
+  const body = escapeXml(String(item.body || "").replace(/https?:\/\/\S+/g, "").slice(0, 260));
+  const name = escapeXml(String(brand.name || "YOUR BRAND").toUpperCase().slice(0, 26));
+  const width = platform === "INSTAGRAM" || platform === "TIKTOK" || platform === "PINTEREST" ? 1080 : 1200;
+  const height = width;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="#090d1c"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="${accent2}" stop-opacity=".8"/><stop offset="1" stop-color="${accent2}" stop-opacity="0"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#bg)"/><circle cx="930" cy="180" r="400" fill="url(#glow)" opacity=".45"/><circle cx="120" cy="900" r="300" fill="${accent}" opacity=".13"/><rect x="100" y="120" width="110" height="12" rx="6" fill="url(#accent)"/><text x="100" y="95" font-family="Arial,sans-serif" font-size="28" font-weight="700" letter-spacing="6" fill="#dce5ff">${name}</text><text x="100" y="330" font-family="Arial,sans-serif" font-size="68" font-weight="800" fill="#fff">${title}</text><foreignObject x="100" y="390" width="880" height="390"><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Arial,sans-serif;color:#e8eaf6;font-size:30px;line-height:1.55;white-space:pre-wrap">${body}</div></foreignObject><path d="M100 930 H980" stroke="#fff" stroke-opacity=".25"/><text x="100" y="980" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="4" fill="#fff">MADE FOR ${escapeXml(prettyPlatform(platform).toUpperCase())}</text></svg>`;
+}
+
+function escapeXml(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+export default function App() {
   const [pathname, navigate] = usePathname();
   const hasWorkspace = Boolean(localStorage.getItem("socialops.workspace"));
-
-  if (pathname.startsWith("/review/")) {
-    return <PublicApprovalReview token={decodeURIComponent(pathname.slice("/review/".length))} />;
-  }
-  if (pathname === "/app" || pathname.startsWith("/app/")) {
-    return <App onBackToSite={() => navigate("/")} />;
-  }
-
+  const isWorkspace = pathname === "/app" || pathname.startsWith("/app/");
+  const goToPricing = () => navigate("/pricing");
   return (
-    <PublicSite
-      pathname={pathname}
-      navigate={navigate}
-      hasWorkspace={hasWorkspace}
-    />
-  );
-}
-
-export default function Root() {
-  return (
-    <AppBoundary>
-      <RouterRoot />
-    </AppBoundary>
+    <AppErrorBoundary>
+      <style>{PUBLIC_STYLES}</style>
+      {isWorkspace
+        ? <WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} />
+        : <PublicSite pathname={pathname} navigate={navigate} hasWorkspace={hasWorkspace} />}
+    </AppErrorBoundary>
   );
 }
