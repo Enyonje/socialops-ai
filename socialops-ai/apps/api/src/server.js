@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { processDuePublications } from "./publishing/worker.js";
+import { processDueAutopilots } from "./autopilot/engine.js";
 
 const app = await buildApp();
 
@@ -37,12 +38,22 @@ const worker = setInterval(async () => {
 }, config.poll);
 worker.unref();
 
+const autopilotWorker = setInterval(async () => {
+  try {
+    await processDueAutopilots({ logger: app.log });
+  } catch (error) {
+    app.log.error(error, "Autopilot worker failed");
+  }
+}, Number(process.env.AUTOPILOT_TICK_MS || 15 * 60 * 1000));
+autopilotWorker.unref();
+
 let shuttingDown = false;
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   app.log.info(`Received ${signal}; shutting down SocialOps API`);
   clearInterval(worker);
+  clearInterval(autopilotWorker);
   await app.close();
   await prisma.$disconnect();
   process.exit(0);

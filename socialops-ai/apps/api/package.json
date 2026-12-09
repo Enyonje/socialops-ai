@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "build": "node \"$(npm root)/prisma/build/index.js\" generate && node --check src/server.js && node --check src/app.js && node --check src/routes.js && node --check src/config.js && node --check src/providers.js && node --check src/token-vault.js && node --check src/db.js && node --check src/integrations/linkedin.js && node --check src/publishing/adapters.js && node --check src/publishing/worker.js",
+    "build": "node \"$(npm root)/prisma/build/index.js\" generate && node --check src/server.js && node --check src/app.js && node --check src/routes.js && node --check src/config.js && node --check src/providers.js && node --check src/token-vault.js && node --check src/db.js && node --check src/integrations/linkedin.js && node --check src/publishing/adapters.js && node --check src/publishing/worker.js && node --check src/llm.js && node --check src/autopilot/engine.js && node --check src/autopilot/routes.js && node --check src/autopilot/signals.js && node --check src/autopilot/templates.js && node --check src/autopilot/imagegen.js && node --check src/autopilot/budget.js",
     "start": "node \"$(npm root)/prisma/build/index.js\" generate && node src/server.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

@@ -76,6 +76,7 @@ model Workspace {
   automationRules    AutomationRule[]
   competitorProfiles CompetitorProfile[]
   agentUsage        AgentActionUsage[]
+  autopilot          AutopilotSettings?
 
   @@schema("socialops")
 }
@@ -104,6 +105,12 @@ model ContentItem {
   title        String
   body         String          @default("")
   visualSvg    String?         @db.Text
+  visualType   String?
+  imagePrompt  String?         @db.Text
+  imageUrl     String?
+  overlay      Json?
+  origin       String          @default("manual")
+  pillar       String?
   platform     SocialPlatform?
   status       ContentStatus   @default(DRAFT)
   scheduledAt  DateTime?
@@ -273,11 +280,37 @@ model AgentActionUsage {
   workspaceId String
   action      String
   units       Int       @default(1)
+  costCents   Int       @default(0)
   metadata    Json?
   createdAt   DateTime  @default(now())
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, createdAt])
   @@index([action, createdAt])
+  @@schema("socialops")
+}
+
+
+model AutopilotSettings {
+  id                 String    @id @default(cuid())
+  workspaceId        String    @unique
+  enabled            Boolean   @default(false)
+  postsPerDay        Int       @default(1)
+  horizonDays        Int       @default(7)
+  maxPostsPerRun     Int       @default(5)
+  runEveryHours      Int       @default(24)
+  postHourUtc        Int       @default(9)
+  pillars            Json      @default("[]")
+  feeds              Json      @default("[]")
+  brandKit           Json      @default("{}")
+  visualMode         String    @default("template")
+  autoApprove        Boolean   @default(false)
+  monthlyBudgetCents Int       @default(500)
+  lastRunAt          DateTime?
+  lastRunSummary     Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
   @@schema("socialops")
 }
