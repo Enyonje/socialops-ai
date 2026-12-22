@@ -1,0 +1,2 @@
+CREATE TABLE "socialops"."StudioReview" ("id" TEXT PRIMARY KEY, "workspaceId" TEXT NOT NULL, "tokenHash" TEXT NOT NULL, "platform" TEXT NOT NULL, "data" JSONB NOT NULL, "status" TEXT NOT NULL DEFAULT 'PENDING', "comments" JSONB[] DEFAULT ARRAY[]::JSONB[], "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "expiresAt" TIMESTAMP(3) NOT NULL);
+CREATE UNIQUE INDEX "StudioReview_tokenHash_key" ON "socialops"."StudioReview"("tokenHash");

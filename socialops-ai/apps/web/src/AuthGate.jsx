@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Invites from "./Invites.jsx";
+import Studio from "./Studio.jsx";
 
 const CSS = `.so-auth{display:grid;gap:14px;margin-top:20px}.so-auth label{display:grid;gap:6px;font-size:13px;color:#94a6c0}.so-auth input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #2b3d59;background:#0b1424;color:#edf2fb;font:inherit}.so-auth input:focus{outline:2px solid #8d83ff}.so-auth button{padding:12px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#6d5ef5;color:#fff}.so-auth button.link{background:none;color:#a9a2ff;padding:4px}.so-auth [role=alert]{color:#ff9b9b;margin:0;font-size:13px}`;
 
@@ -15,7 +16,7 @@ export default function AuthGate({ api, styles, children }) {
   useEffect(() => {
     if (!authed) api("/auth/config").then((c) => setOpen(c.openSignup)).catch(() => {});
   }, [authed]);
-  if (authed) return <>{children}<Invites api={api} css={styles + CSS} /></>;
+  if (authed) return <>{children}<Invites api={api} css={styles + CSS} /><Studio api={api} css={styles + CSS + " .so-auth textarea,.so-auth select{padding:10px;border-radius:10px;background:#0b1424;color:#edf2fb;border:1px solid #2b3d59;font:inherit}"} /></>;
   const submit = async (e) => {
     e.preventDefault();
     setError("");

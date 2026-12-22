@@ -372,3 +372,24 @@ model Invite {
 
   @@schema("socialops")
 }
+
+model BrandVault {
+  workspaceId String @id
+  data        Json
+
+  @@schema("socialops")
+}
+
+model StudioReview {
+  id          String   @id @default(cuid())
+  workspaceId String
+  tokenHash   String   @unique
+  platform    String
+  data        Json
+  status      String   @default("PENDING")
+  comments    Json[]   @default([])
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@schema("socialops")
+}
