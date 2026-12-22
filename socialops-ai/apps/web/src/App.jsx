@@ -1,4 +1,3 @@
-import AuthGate from "./AuthGate.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertCircle, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check,
@@ -106,8 +105,6 @@ function formatDate(value) {
 async function apiRequest(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const token = localStorage.getItem("socialops.token");
-  if (token) headers.Authorization = `Bearer ${token}`;
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -124,10 +121,6 @@ async function apiRequest(path, options = {}) {
     payload = contentType.includes("application/json") ? await response.json() : await response.text();
   } catch {
     payload = null;
-  }
-  if (response.status === 401 && token) {
-    localStorage.removeItem("socialops.token");
-    window.location.reload();
   }
   if (!response.ok) {
     const message = payload && typeof payload === "object"
@@ -449,8 +442,8 @@ function WorkspaceApp({ navigate, onBackToSite, onOpenPricing }) {
 
   useEffect(() => {
     if (!workspaceId) return;
-    apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/brand`).then((value) => setBrand((old) => ({ ...old, ...(value || {}) }))).catch(() => {});
-    apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agent-usage`).then((value) => setAgentUsage((old) => ({ ...old, ...(value || {}) }))).catch(() => {});
+    apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/brand`).then((value) => setBrand((old) => ({ ...old, ...(value || {}) }))).catch(() => { });
+    apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agent-usage`).then((value) => setAgentUsage((old) => ({ ...old, ...(value || {}) }))).catch(() => { });
   }, [workspaceId, data.runs.length]);
 
   useEffect(() => {
@@ -496,7 +489,7 @@ function WorkspaceApp({ navigate, onBackToSite, onOpenPricing }) {
           guidelines: `Use ${websiteSeed.trim()} as a source for brand facts. Avoid unsupported claims and generic filler.`,
           primaryColor: "#7568ed", secondaryColor: "#35b8c8"
         };
-        apiRequest(`/workspaces/${encodeURIComponent(newWorkspaceId)}/brand`, { method: "PUT", body: JSON.stringify(starterBrand) }).then(() => setBrand(starterBrand)).catch(() => {});
+        apiRequest(`/workspaces/${encodeURIComponent(newWorkspaceId)}/brand`, { method: "PUT", body: JSON.stringify(starterBrand) }).then(() => setBrand(starterBrand)).catch(() => { });
       }
       flash("Your workspace is ready. Add your brand context and connect your social accounts.");
     } catch (err) {
@@ -625,7 +618,7 @@ function WorkspaceApp({ navigate, onBackToSite, onOpenPricing }) {
       const output = typeof result?.result === "string" ? result.result : (result?.result?.text || result?.text || JSON.stringify(result?.result || result, null, 2));
       setAgentResult(output || "Agent task completed.");
       await load();
-      apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agent-usage`).then(setAgentUsage).catch(() => {});
+      apiRequest(`/workspaces/${encodeURIComponent(workspaceId)}/agent-usage`).then(setAgentUsage).catch(() => { });
     } catch (err) { setError(err.message); }
     finally { setAgentBusy(false); }
   }
@@ -686,12 +679,6 @@ function WorkspaceApp({ navigate, onBackToSite, onOpenPricing }) {
   }
 
   function logoutLocal() {
-    if (localStorage.getItem("socialops.token")) {
-      localStorage.removeItem("socialops.token");
-      localStorage.removeItem("socialops.workspace");
-      window.location.assign("/");
-      return;
-    }
     localStorage.removeItem("socialops.workspace");
     localStorage.removeItem("socialops.organization");
     setWorkspaceId("");
@@ -827,7 +814,7 @@ export default function App() {
     <AppErrorBoundary>
       <style>{PUBLIC_STYLES}</style>
       {isWorkspace
-        ? <AuthGate api={apiRequest} styles={WORKSPACE_STYLES}><WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} /></AuthGate>
+        ? <WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} />
         : <PublicSite pathname={pathname} navigate={navigate} hasWorkspace={hasWorkspace} />}
     </AppErrorBoundary>
   );
