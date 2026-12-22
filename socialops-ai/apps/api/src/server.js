@@ -8,7 +8,7 @@ const app = await buildApp();
 
 const allowedOrigins = (
   process.env.CORS_ORIGINS ||
-  "https://socialops.nexusthecore.com,https://nexusthecore.com,http://localhost:5173"
+  "https://socialops.nexusthecore.com, https://nexusthecore.com,http://localhost:5173"
 )
   .split(",")
   .map((o) => o.trim())

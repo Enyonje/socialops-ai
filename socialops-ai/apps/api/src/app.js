@@ -9,15 +9,29 @@ import { prisma } from "./db.js";
 import { registerGovernedRoutes } from "./governed/routes.js";
 import { registerAuth } from "./auth.js";
 
+const normalizedOrigins = (config.origins || [])
+  .map((origin) => String(origin || "").trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  if (normalizedOrigins.includes("*")) return true;
+  const cleaned = String(origin).trim().replace(/\/+$/, "");
+  return normalizedOrigins.includes(cleaned);
+}
+
 export async function buildApp() {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
   await app.register(helmet, { crossOriginResourcePolicy: { policy: "cross-origin" } });
   await app.register(cors, {
     origin(origin, callback) {
-      if (!origin || config.origins.includes("*") || config.origins.includes(origin)) return callback(null, true);
+      if (isOriginAllowed(origin)) return callback(null, true);
       return callback(null, false);
     },
+    credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+    exposedHeaders: ["Content-Length"],
   });
   await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
   await app.register(rawBody, { field: "rawBody", global: false, encoding: false, runFirst: true });
