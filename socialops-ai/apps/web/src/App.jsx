@@ -686,6 +686,12 @@ function WorkspaceApp({ navigate, onBackToSite, onOpenPricing }) {
   }
 
   function logoutLocal() {
+    if (localStorage.getItem("socialops.token")) {
+      localStorage.removeItem("socialops.token");
+      localStorage.removeItem("socialops.workspace");
+      window.location.assign("/");
+      return;
+    }
     localStorage.removeItem("socialops.workspace");
     localStorage.removeItem("socialops.organization");
     setWorkspaceId("");
@@ -821,7 +827,7 @@ export default function App() {
     <AppErrorBoundary>
       <style>{PUBLIC_STYLES}</style>
       {isWorkspace
-        ? <AuthGate api={apiRequest}><WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} /></AuthGate>
+        ? <AuthGate api={apiRequest} styles={WORKSPACE_STYLES}><WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} /></AuthGate>
         : <PublicSite pathname={pathname} navigate={navigate} hasWorkspace={hasWorkspace} />}
     </AppErrorBoundary>
   );

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 const PUBLIC = /^\/api\/v1\/(health|ready|contact|auth\/|public\/|billing\/webhook|integrations\/linkedin\/callback|governance\/)/;
@@ -16,6 +16,7 @@ const readToken = (t) => {
   const [id, exp, sig = ""] = t.split(".");
   return Buffer.byteLength(sig) === 43 && same(sig, sign(`${id}.${exp}`)) && Number(exp) > Date.now() ? id : null;
 };
+const digest = (v) => createHash("sha256").update(v).digest("hex");
 const hash = (pw, salt = randomBytes(16).toString("hex")) => `${salt}:${scryptSync(pw, salt, 64).toString("hex")}`;
 
 export function registerAuth(app, db) {
@@ -32,6 +33,7 @@ export function registerAuth(app, db) {
       return;
     }
     if (!user) return rep.code(401).send({ error: "Sign in required" });
+    req.user = user;
     if (url === "/api/v1/bootstrap") return rep.code(403).send({ error: "Use sign up to create a workspace" });
 
     const deny = () => rep.code(404).send({ error: "Not found" });
@@ -52,17 +54,49 @@ export function registerAuth(app, db) {
     return { token: issueToken(user.id), organizationId: user.organizationId, workspace };
   };
 
+  const openSignup = () => process.env.SIGNUP_OPEN === "true";
+  app.get("/api/v1/auth/config", async () => ({ openSignup: openSignup() }));
+
   app.post("/api/v1/auth/signup", limited, async (req, rep) => {
-    const x = creds.extend({ code: z.string(), workspaceName: z.string().min(2).max(80) }).parse(req.body);
+    const x = creds.extend({ code: z.string().default(""), workspaceName: z.string().max(80).default("") }).parse(req.body);
     const code = process.env.SIGNUP_CODE;
-    if (!code || !same(sign(x.code), sign(code))) return rep.code(403).send({ error: "Invalid invite code" });
+    const invite = x.code ? await db.invite.findUnique({ where: { hash: digest(x.code) } }) : null;
+    if (invite && (invite.usedAt || invite.expiresAt < new Date() || invite.email !== x.email)) return rep.code(403).send({ error: "This invite is used, expired or for another email" });
+    if (!invite && !openSignup() && (!code || !same(sign(x.code), sign(code)))) return rep.code(403).send({ error: "Invalid invite code" });
     if (await db.user.findUnique({ where: { email: x.email } })) return rep.code(409).send({ error: "Account already exists" });
+    if (!invite?.organizationId && x.workspaceName.length < 2) return rep.code(400).send({ error: "Enter a workspace name" });
     const user = await db.$transaction(async (tx) => {
+      if (invite) {
+        // Claim atomically so one link can never create two accounts.
+        const claim = await tx.invite.updateMany({ where: { id: invite.id, usedAt: null }, data: { usedAt: new Date() } });
+        if (claim.count !== 1) throw Object.assign(new Error("Invite already used"), { statusCode: 409 });
+        if (invite.organizationId) return tx.user.create({ data: { email: x.email, passwordHash: hash(x.password), organizationId: invite.organizationId } });
+      }
       const org = await tx.organization.create({ data: { name: x.workspaceName, workspaces: { create: { name: x.workspaceName } } } });
       return tx.user.create({ data: { email: x.email, passwordHash: hash(x.password), organizationId: org.id } });
     });
     return rep.code(201).send(await session(user));
   });
+
+  // Owners (first user of an organization) invite teammates; ADMIN_EMAILS can also invite new customers.
+  const roles = async (user) => ({
+    owner: (await db.user.findFirst({ where: { organizationId: user.organizationId }, orderBy: { createdAt: "asc" } }))?.id === user.id,
+    admin: (process.env.ADMIN_EMAILS || "").toLowerCase().split(",").map((e) => e.trim()).includes(user.email),
+  });
+
+  app.get("/api/v1/invites", async (req) => ({
+    ...(await roles(req.user)),
+    pending: await db.invite.findMany({ where: { createdById: req.user.id, usedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, email: true, organizationId: true } }),
+  }));
+  app.post("/api/v1/invites", limited, async (req, rep) => {
+    const x = z.object({ email: creds.shape.email, team: z.boolean() }).parse(req.body);
+    const r = await roles(req.user);
+    if (x.team ? !r.owner : !r.admin) return rep.code(403).send({ error: "You cannot send this invite" });
+    const token = randomBytes(24).toString("base64url");
+    await db.invite.create({ data: { hash: digest(token), email: x.email, organizationId: x.team ? req.user.organizationId : null, createdById: req.user.id, expiresAt: new Date(Date.now() + 7 * 864e5) } });
+    return rep.code(201).send({ token });
+  });
+  app.delete("/api/v1/invites/:inviteId", async (req) => db.invite.deleteMany({ where: { id: req.params.inviteId, createdById: req.user.id, usedAt: null } }));
 
   app.post("/api/v1/auth/login", limited, async (req, rep) => {
     const x = creds.parse(req.body);

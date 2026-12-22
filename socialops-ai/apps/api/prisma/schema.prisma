@@ -360,3 +360,15 @@ model User {
 
   @@schema("socialops")
 }
+
+model Invite {
+  id             String    @id @default(cuid())
+  hash           String    @unique
+  email          String
+  organizationId String?
+  createdById    String
+  expiresAt      DateTime
+  usedAt         DateTime?
+
+  @@schema("socialops")
+}
