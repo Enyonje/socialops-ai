@@ -5,6 +5,9 @@ import rateLimit from "@fastify/rate-limit";
 import rawBody from "fastify-raw-body";
 import { config } from "./config.js";
 import { routes } from "./routes.js";
+import { prisma } from "./db.js";
+import { registerGovernedRoutes } from "./governed/routes.js";
+import { registerAuth } from "./auth.js";
 
 export async function buildApp() {
   const app = Fastify({ logger: true, trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -20,9 +23,12 @@ export async function buildApp() {
   await app.register(rawBody, { field: "rawBody", global: false, encoding: false, runFirst: true });
   app.setErrorHandler((error, request, reply) => {
     request.log.error(error);
+    if (error.name === "ZodError") error.statusCode = 400;
     const status = error.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
     reply.code(status).send({ error: status === 500 ? "Internal server error" : error.message });
   });
+  registerAuth(app, prisma);
   await routes(app);
+  registerGovernedRoutes(app, prisma);
   return app;
 }

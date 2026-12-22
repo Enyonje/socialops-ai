@@ -1,3 +1,4 @@
+import AuthGate from "./AuthGate.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertCircle, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check,
@@ -105,6 +106,8 @@ function formatDate(value) {
 async function apiRequest(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+  const token = localStorage.getItem("socialops.token");
+  if (token) headers.Authorization = `Bearer ${token}`;
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -121,6 +124,10 @@ async function apiRequest(path, options = {}) {
     payload = contentType.includes("application/json") ? await response.json() : await response.text();
   } catch {
     payload = null;
+  }
+  if (response.status === 401 && token) {
+    localStorage.removeItem("socialops.token");
+    window.location.reload();
   }
   if (!response.ok) {
     const message = payload && typeof payload === "object"
@@ -814,7 +821,7 @@ export default function App() {
     <AppErrorBoundary>
       <style>{PUBLIC_STYLES}</style>
       {isWorkspace
-        ? <WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} />
+        ? <AuthGate api={apiRequest}><WorkspaceApp navigate={navigate} onBackToSite={() => navigate("/")} onOpenPricing={goToPricing} /></AuthGate>
         : <PublicSite pathname={pathname} navigate={navigate} hasWorkspace={hasWorkspace} />}
     </AppErrorBoundary>
   );

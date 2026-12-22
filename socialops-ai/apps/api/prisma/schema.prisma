@@ -314,3 +314,49 @@ model AutopilotSettings {
 
   @@schema("socialops")
 }
+
+model Governance {
+  workspaceId    String   @id
+  mode           String   @default("SHADOW")
+  maxPostsPerDay Int      @default(3)
+  xBudgetMills   Int      @default(5000)
+  blockedTerms   String[] @default([])
+  updatedAt      DateTime @updatedAt
+
+  @@schema("socialops")
+}
+
+model AgentKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  hash        String    @unique
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@schema("socialops")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  actor       String
+  tool        String
+  mode        String
+  outcome     String
+  detail      Json
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@schema("socialops")
+}
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  passwordHash   String
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  @@schema("socialops")
+}
